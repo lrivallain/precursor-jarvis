@@ -1,6 +1,6 @@
 /** The orb's rings: geometry and motion, drawn on a canvas (pure apart from the context). */
 
-import type { Phase } from "./useJarvis";
+import type { Phase } from "./jarvisStore";
 
 export interface Motion {
   /** How far the rings wander from round, in px at the reference size. */
@@ -27,6 +27,8 @@ export const MOTION: Record<Phase, Motion> = {
   hearing: { wobble: 6, spin: 0.4, alpha: 0.95, react: 36, rings: 5, glow: 0.9, arcs: 0.8 },
   thinking: { wobble: 8, spin: 1.7, alpha: 0.9, react: 0, rings: 5, glow: 0.85, arcs: 1 },
   speaking: { wobble: 8, spin: 0.55, alpha: 1, react: 42, rings: 5, glow: 1, arcs: 1 },
+  // Live but not listening: still, two dim rings, nothing reacts to the mic.
+  paused: { wobble: 0.3, spin: 0.02, alpha: 0.35, react: 0, rings: 2, glow: 0.1, arcs: 0 },
 };
 
 /** Blend two motions, so a phase change eases in instead of jumping. */

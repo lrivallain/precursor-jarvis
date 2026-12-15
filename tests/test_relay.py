@@ -279,8 +279,45 @@ async def test_jarvis_hearing_itself_is_dropped_with_its_reply(chat: Conversatio
     ]
     assert browser.got[-1] == {
         "type": "jarvis.echo",
+        "reason": "echo",
         "item_id": "u1",
         "cancelled": True,
         "items": ["a1"],
     }
     assert await _lines(chat) == []
+
+
+async def _turn(relay: Relay, item_id: str, said: str) -> None:
+    await relay.handle({"type": "input_audio_buffer.committed", "item_id": item_id})
+    await relay.handle(
+        {
+            "type": "conversation.item.input_audio_transcription.completed",
+            "item_id": item_id,
+            "transcript": said,
+        }
+    )
+
+
+async def test_pause_drops_what_is_heard_until_resumed(chat: ConversationRef) -> None:
+    upstream, browser = FakeUpstream(), FakeBrowser()
+    relay = Relay(browser, upstream, chat, {"type": "azure_semantic_vad"})
+    await _turn(relay, "u1", "Jarvis, pause.")
+    assert relay.paused
+    update = next(e for e in upstream.sent if e["type"] == "session.update")
+    assert update["session"]["turn_detection"]["create_response"] is False
+    await _turn(relay, "u2", "Je parle à quelqu'un d'autre.")
+    await _turn(relay, "u3", "Reprends.")
+    assert not relay.paused
+    await _turn(relay, "u4", "Quel temps fait-il ?")
+    assert await _lines(chat) == [("user", "Quel temps fait-il ?")]
+    commands = [e["name"] for e in browser.got if e["type"] == "jarvis.command"]
+    assert commands == ["pause", "resume"]
+
+
+async def test_a_reply_started_while_paused_is_cancelled(chat: ConversationRef) -> None:
+    upstream = FakeUpstream()
+    relay = Relay(FakeBrowser(), upstream, chat)
+    relay.paused = True
+    await relay.handle({"type": "input_audio_buffer.committed", "item_id": "u1"})
+    await relay.handle({"type": "response.created", "response": {"id": "r1"}})
+    assert upstream.sent[0] == {"type": "response.cancel"}

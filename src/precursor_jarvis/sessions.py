@@ -1,0 +1,119 @@
+"""Jarvis's voice sessions: one chat each, listed newest first, resumable.
+
+A session starts when the page opens the voice WebSocket and ends when it
+closes. One that heard nothing is deleted; one that did gets a title from
+what was said, unless the user named it.
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from precursor.plugin_api import (
+    ChatLine,
+    ConversationRef,
+    LLMCallFailed,
+    OwnedChat,
+    PluginConversationError,
+    SessionLocal,
+    create_chat,
+    discard_chat,
+    generate_text,
+    owned_chats,
+    recent_chat_messages,
+    rename_chat,
+)
+from precursor_jarvis.config import PLUGIN_ID
+from precursor_jarvis.session import CHAT_PROMPT
+
+logger = logging.getLogger(__name__)
+
+TITLE_PREFIX = "Session vocale"
+_LISTED = 200
+_TITLE_FROM = 16
+
+_TITLE_SYSTEM = """\
+You name a voice conversation for a list of past sessions. Return a title of \
+3 to 6 words in the conversation's language, naming its main subject, without \
+quotes or final punctuation. Return only the title."""
+
+
+def default_title(now: datetime | None = None) -> str:
+    moment = now or datetime.now().astimezone()
+    return f"{TITLE_PREFIX} · {moment:%d/%m %H:%M}"
+
+
+def is_default_title(title: str) -> bool:
+    return title.startswith(TITLE_PREFIX)
+
+
+async def sessions(session: AsyncSession, limit: int = 50) -> list[OwnedChat]:
+    return await owned_chats(session, PLUGIN_ID, limit=limit)
+
+
+async def owned(session: AsyncSession, public_id: str) -> ConversationRef | None:
+    for item in await owned_chats(session, PLUGIN_ID, limit=_LISTED):
+        if item.chat.public_id == public_id:
+            return item.chat
+    return None
+
+
+async def open_session(session: AsyncSession, resume: str | None) -> tuple[ConversationRef, bool]:
+    """The chat to talk in: ``resume`` when it is one of Jarvis's, else a new one."""
+    if resume and (chat := await owned(session, resume)) is not None:
+        return chat, True
+    return await create_chat(
+        session, PLUGIN_ID, title=default_title(), system_prompt=CHAT_PROMPT
+    ), False
+
+
+async def previous_lines(
+    session: AsyncSession, chat: ConversationRef, resumed: bool, limit: int
+) -> list[ChatLine]:
+    """What the model is reminded of: this session when resumed, else the last one."""
+    if resumed:
+        return await recent_chat_messages(session, chat.id, limit=limit)
+    for item in await owned_chats(session, PLUGIN_ID, limit=2):
+        if item.chat.public_id != chat.public_id:
+            return await recent_chat_messages(session, item.chat.id, limit=limit)
+    return []
+
+
+def title_prompt(lines: list[ChatLine]) -> str | None:
+    """The exchange to name, or None when the user said too little to name it."""
+    if sum(1 for line in lines if line.role == "user") < 2:
+        return None
+    return "\n".join(
+        f"{'User' if line.role == 'user' else 'Assistant'}: {line.content[:300]}" for line in lines
+    )
+
+
+def clean_title(text: str) -> str:
+    title = text.strip().splitlines()[0] if text.strip() else ""
+    return title.strip(" \"'«».").strip()[:80]
+
+
+async def close_session(chat: ConversationRef) -> None:
+    """Delete the session if nothing was said, else name it if it still has its default name."""
+    try:
+        async with SessionLocal() as session:
+            if await discard_chat(session, PLUGIN_ID, chat.public_id):
+                return
+            current = await owned(session, chat.public_id)
+            if current is None or not is_default_title(current.title):
+                return
+            prompt = title_prompt(await recent_chat_messages(session, chat.id, limit=_TITLE_FROM))
+            if prompt is None:
+                return
+            title = clean_title(
+                await generate_text(
+                    session, system=_TITLE_SYSTEM, prompt=prompt, usage_source="jarvis"
+                )
+            )
+            if title:
+                await rename_chat(session, PLUGIN_ID, chat.public_id, title)
+    except (LLMCallFailed, PluginConversationError) as exc:
+        logger.info("Jarvis session left as is: %s", exc)

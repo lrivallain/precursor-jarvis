@@ -1,0 +1,248 @@
+/**
+ * The one Jarvis session of this window, outside React.
+ *
+ * The voice session, its transcript and its phase live here, in the bundle's
+ * module, not in the section's components: leaving the Jarvis view (another
+ * section, a topic Jarvis opened) unmounts the view but keeps the
+ * conversation going, and any surface (the section, the floating mini orb)
+ * reads the same state.
+ */
+
+import { apiErrorMessage } from "@precursor/host";
+import { jarvisApi, type JarvisSession, type JarvisStatus } from "./api";
+import { EMPTY, historyEntries, reduce, type Entry, type TranscriptState } from "./transcript";
+import { VoiceSession, type VoiceEvent } from "./voiceSession";
+
+export type Phase = "idle" | "connecting" | "listening" | "hearing" | "thinking" | "speaking" | "paused";
+
+export interface JarvisState {
+  status: JarvisStatus | null;
+  sessions: JarvisSession[];
+  /** The session on screen: the live one, or a past one being read. */
+  viewing: string | null;
+  /** The session the microphone is in, if any. */
+  live: string | null;
+  /** The session `transcript` belongs to (the live one, or the one that just ended). */
+  transcriptOf: string | null;
+  earlier: Entry[];
+  phase: Phase;
+  error: string | null;
+  transcript: TranscriptState;
+}
+
+/** What the user sees of the phase, from the session's events. */
+export function nextPhase(phase: Phase, ev: VoiceEvent): Phase {
+  if (ev.type === "jarvis.paused") return ev.paused ? "paused" : "listening";
+  if (phase === "paused") return phase;
+  switch (ev.type) {
+    case "session.updated":
+      return phase === "connecting" ? "listening" : phase;
+    case "input_audio_buffer.speech_started":
+      return "hearing";
+    case "input_audio_buffer.speech_stopped":
+      return "thinking";
+    case "response.done":
+      return phase === "thinking" ? "listening" : phase;
+    default:
+      return phase;
+  }
+}
+
+const INITIAL: JarvisState = {
+  status: null,
+  sessions: [],
+  viewing: null,
+  live: null,
+  transcriptOf: null,
+  earlier: [],
+  phase: "idle",
+  error: null,
+  transcript: EMPTY,
+};
+
+type Listener = () => void;
+
+export class JarvisStore {
+  private state: JarvisState = INITIAL;
+  private listeners = new Set<Listener>();
+  private voice: VoiceSession | null = null;
+  private loaded = false;
+  /** What the live session held before this connection (when resumed). */
+  private liveEarlier: Entry[] = [];
+
+  subscribe = (fn: Listener): (() => void) => {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  };
+
+  getSnapshot = (): JarvisState => this.state;
+
+  private set(patch: Partial<JarvisState>): void {
+    this.state = { ...this.state, ...patch };
+    for (const fn of this.listeners) fn();
+  }
+
+  /** Load status and sessions once per window (cheap to call from every surface). */
+  ensureLoaded(): void {
+    if (this.loaded) return;
+    this.loaded = true;
+    void this.refresh();
+  }
+
+  async refresh(): Promise<void> {
+    try {
+      const [status, sessions] = await Promise.all([jarvisApi.status(), jarvisApi.sessions()]);
+      this.set({ status, sessions });
+      if (!this.state.viewing && sessions[0]) await this.view(sessions[0].public_id);
+    } catch (e) {
+      this.set({ error: apiErrorMessage(e, "Jarvis is unavailable.") });
+    }
+  }
+
+  /** Show a session's transcript; the live one also shows what was said since it started. */
+  async view(publicId: string): Promise<void> {
+    if (publicId === this.state.transcriptOf) {
+      this.set({ viewing: publicId, earlier: this.liveEarlier });
+      return;
+    }
+    this.set({ viewing: publicId, earlier: [] });
+    try {
+      const lines = await jarvisApi.history(publicId, 60);
+      if (this.state.viewing === publicId) this.set({ earlier: historyEntries(lines) });
+    } catch (e) {
+      this.set({ error: apiErrorMessage(e, "Could not load that session.") });
+    }
+  }
+
+  /** Show no session: the next talk starts a new one. */
+  clearView(): void {
+    if (!this.state.live) this.set({ viewing: null, earlier: [] });
+  }
+
+  /** Talk: resume `publicId`, or start a new session. */
+  async start(publicId?: string | null): Promise<void> {
+    const previous = this.voice;
+    this.voice = null;
+    previous?.stop();
+    const resuming = publicId ?? null;
+    if (resuming && this.state.viewing !== resuming) await this.view(resuming);
+    this.liveEarlier = resuming ? this.state.earlier : [];
+    this.set({
+      error: null,
+      phase: "connecting",
+      transcript: EMPTY,
+      live: null,
+      transcriptOf: null,
+      ...(resuming ? {} : { viewing: null, earlier: [] }),
+    });
+    const voice = new VoiceSession(
+      {
+        onEvent: (ev) => this.onEvent(voice, ev),
+        onSpeaking: (speaking) => {
+          if (this.voice !== voice) return;
+          const p = this.state.phase;
+          this.set({ phase: speaking ? "speaking" : p === "speaking" ? "listening" : p });
+        },
+        onClosed: () => {
+          if (this.voice !== voice) return;
+          this.voice = null;
+          this.set({
+            phase: "idle",
+            live: null,
+            transcript: reduce(this.state.transcript, { type: "jarvis.closed" }),
+          });
+          // Give the server a moment to name or drop the session it just closed.
+          window.setTimeout(() => void this.reloadSessions(), 2500);
+        },
+      },
+      resuming,
+    );
+    this.voice = voice;
+    try {
+      await voice.start();
+    } catch (e) {
+      this.set({ error: e instanceof Error ? e.message : String(e) });
+      voice.stop();
+    }
+  }
+
+  get isLive(): boolean {
+    return this.voice !== null;
+  }
+
+  stop(): void {
+    this.voice?.stop();
+  }
+
+  interrupt(): void {
+    this.voice?.interrupt();
+  }
+
+  /** Pause or resume listening (the orb while live, or a voice command). */
+  setListening(on: boolean): void {
+    this.voice?.send({ type: "jarvis.listening", on });
+  }
+
+  say(text: string): void {
+    const clean = text.trim();
+    if (clean && this.voice?.say(clean)) this.dispatch({ type: "jarvis.said", text: clean });
+  }
+
+  levels = (): { mic: number; out: number } => this.voice?.levels() ?? { mic: 0, out: 0 };
+
+  async rename(publicId: string, title: string): Promise<void> {
+    await jarvisApi.rename(publicId, title);
+    await this.reloadSessions();
+  }
+
+  async remove(publicId: string): Promise<void> {
+    await jarvisApi.remove(publicId);
+    if (this.state.viewing === publicId && this.state.live !== publicId) {
+      this.set({ viewing: null, earlier: [] });
+    }
+    await this.reloadSessions();
+  }
+
+  private async reloadSessions(): Promise<void> {
+    try {
+      this.set({ sessions: await jarvisApi.sessions() });
+    } catch {
+      // the list stays as it was
+    }
+  }
+
+  private dispatch(ev: VoiceEvent): void {
+    this.set({ transcript: reduce(this.state.transcript, ev) });
+  }
+
+  private onEvent(voice: VoiceSession, ev: VoiceEvent): void {
+    if (this.voice !== voice) return;
+    if (ev.type === "error") {
+      const err = ev.error as { message?: string } | undefined;
+      this.set({ error: err?.message ?? "Voice Live error" });
+    }
+    if (ev.type === "jarvis.ready") {
+      const chat = ev.chat as { public_id: string };
+      this.set({
+        live: chat.public_id,
+        transcriptOf: chat.public_id,
+        viewing: chat.public_id,
+        earlier: this.liveEarlier,
+      });
+      void this.reloadSessions();
+    }
+    if (ev.type === "jarvis.echo" && ev.cancelled) voice.hush();
+    if (ev.type === "jarvis.paused" && ev.paused) voice.hush();
+    if (ev.type === "jarvis.command") this.onCommand(voice, String(ev.name));
+    this.set({ phase: nextPhase(this.state.phase, ev) });
+    this.dispatch(ev);
+  }
+
+  private onCommand(voice: VoiceSession, name: string): void {
+    if (name === "stop") voice.hush();
+    else if (name === "end_session") voice.stop();
+    else if (name === "new_session") void this.start(null);
+  }
+}
+
+export const jarvis = new JarvisStore();

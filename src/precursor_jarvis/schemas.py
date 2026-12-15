@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel
@@ -20,7 +21,6 @@ class JarvisStatus(BaseModel):
     ready: bool
     #: Why not, in words for the user.
     problem: str | None = None
-    chat: ConversationOut
     model: str
     voice: str
 
@@ -28,3 +28,13 @@ class JarvisStatus(BaseModel):
 class HistoryLine(BaseModel):
     role: Literal["user", "assistant"]
     content: str
+
+
+class SessionOut(BaseModel):
+    chat: ConversationOut
+    created_at: datetime
+    updated_at: datetime
+
+
+class SessionRename(BaseModel):
+    title: str

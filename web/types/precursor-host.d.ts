@@ -83,6 +83,30 @@ declare module "@precursor/host" {
     defaults: T,
   ): PluginSettingsState<T>;
 
+  /** The app around an overlay: which section is on screen, and how to open one. */
+  export interface OverlayHost {
+    activeSection: string;
+    openSection: (id: string) => void;
+  }
+
+  export interface OverlayPlugin {
+    id: string;
+    Component: ComponentType<{ host: OverlayHost }>;
+  }
+
+  /** Newer than HOST_API_VERSION 2: may be missing, read it off a namespace import. */
+  export const registerOverlay: ((overlay: OverlayPlugin) => void) | undefined;
+
+  export interface ConfirmOptions {
+    title?: string;
+    message: string;
+    confirmLabel?: string;
+    cancelLabel?: string;
+    variant?: string;
+  }
+
+  export function useConfirm(): (options: ConfirmOptions) => Promise<boolean>;
+
   export function request<T>(path: string, init?: RequestInit): Promise<T>;
   export function apiErrorMessage(e: unknown, fallback?: string): string;
 

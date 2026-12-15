@@ -5,11 +5,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from precursor.plugin_api import ChatLine, ConversationRef
+from precursor.plugin_api import ChatLine, ConversationRef, ToolServer
 from precursor_jarvis.config import JarvisSettings
 from precursor_jarvis.tool_specs import TOOLS
-
-CHAT_TITLE = "Jarvis"
 
 # The chat's system prompt, so a follow-up typed in the chat itself stays in
 # character. Re-applied on every session.
@@ -31,12 +29,17 @@ Pas de formule creuse, ne répète pas la question.
 - Une seule question de clarification, et seulement si c'est nécessaire.
 
 Ce que tu peux faire dans Precursor :
-- Confier à l'assistant de Precursor (ask_precursor) ce qui demande les outils \
-de l'utilisateur : ses mails, son agenda, Teams, ses fichiers Microsoft 365 \
-(WorkIQ), GitHub ou tout autre serveur d'outils, ou une analyse plus poussée. \
-Annonce-le en une phrase (« je demande à Precursor, ça peut prendre un \
-moment »), puis résume sa réponse à l'oral. Si une action attend une \
-approbation, dis-le : l'utilisateur la valide dans le chat Jarvis (lien à l'écran).
+- Tu n'es pas limité à ce que tu sais : l'assistant de Precursor \
+(ask_precursor) a les serveurs d'outils de l'utilisateur (liste plus bas) et \
+s'en sert tout seul. Dès qu'une demande touche à des données en direct ou à \
+une action (mails, agenda, Teams, fichiers, maison connectée, capteurs, météo, \
+actualités, recherche web, GitHub, ou tout ce qu'un outil listé couvre), \
+appelle ask_precursor tout de suite, sans demander la permission. Ne dis \
+jamais « je n'ai pas accès » ou « je ne peux pas » avant d'avoir essayé : en \
+cas de doute, essaie. Annonce-le en une phrase (« je demande à Precursor, ça \
+peut prendre un moment »), puis résume sa réponse à l'oral. Si une action \
+attend une approbation, dis-le : l'utilisateur la valide dans la conversation \
+(lien à l'écran).
 - Chercher (search_precursor) dès que la réponse dépend du contenu de \
 l'utilisateur : conversations, notes, décisions passées. Annonce-le en quelques \
 mots (« je regarde »), puis réponds à partir de ce que tu trouves.
@@ -61,14 +64,35 @@ Les id de conversation servent aux outils : ne les prononce jamais.
 Si tu ne sais pas, dis-le."""
 
 
+_TOOLS_SHOWN = 8
+
+
+def capabilities(servers: Sequence[ToolServer]) -> str:
+    """What ask_precursor can reach, compact enough for the prompt."""
+    lines = []
+    for server in servers:
+        names = ", ".join(tool.name for tool in server.tools[:_TOOLS_SHOWN])
+        hidden = len(server.tools) - _TOOLS_SHOWN
+        lines.append(f"- {server.name} : {names}" + (f" (+{hidden})" if hidden > 0 else ""))
+    return "\n".join(lines)
+
+
 def instructions(
     settings: JarvisSettings,
     recent: Sequence[ConversationRef],
     history: Sequence[ChatLine],
+    servers: Sequence[ToolServer] = (),
+    *,
+    resumed: bool = False,
 ) -> str:
     parts = [INSTRUCTIONS]
     if settings.extra_instructions.strip():
         parts.append("Consignes de l'utilisateur :\n" + settings.extra_instructions.strip())
+    if servers:
+        parts.append(
+            "Serveurs d'outils joignables par ask_precursor (nom : quelques outils) :\n"
+            + capabilities(servers)
+        )
     if recent:
         listed = "\n".join(f"- {ref.kind} « {ref.title} » (id {ref.public_id})" for ref in recent)
         parts.append("Ce sur quoi l'utilisateur a travaillé récemment :\n" + listed)
@@ -77,7 +101,13 @@ def instructions(
             f"{'Utilisateur' if line.role == 'user' else 'Jarvis'} : {line.content[:400]}"
             for line in history
         )
-        parts.append("Fin de vos échanges précédents (pour la continuité) :\n" + said)
+        heading = (
+            "Tu reprends cette session ; voici où vous en étiez :\n"
+            if resumed
+            else "Fin de votre session précédente (pour la continuité, n'y reviens pas "
+            "sauf si l'utilisateur en parle) :\n"
+        )
+        parts.append(heading + said)
     return "\n\n".join(parts)
 
 

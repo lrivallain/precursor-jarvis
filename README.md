@@ -6,8 +6,21 @@ on Azure Voice Live.
 - **Talk, don't type.** Click the orb and speak; Jarvis answers aloud with an
   Azure HD voice. Turn detection, noise suppression and echo cancellation run
   in Voice Live, so Jarvis doesn't hear itself, and you can cut it off.
-- **Remembers.** Every exchange is stored in a regular "Jarvis" chat, and the
-  last ones (plus what you worked on recently) seed each new session.
+- **Sessions.** Each conversation is a session, kept as a regular chat and
+  listed in the sidebar (current, past), named from what was said; resume one
+  and Jarvis picks up where you left off. A new session is reminded of the
+  last one and of what you worked on recently. A session where nothing was
+  said is dropped.
+- **Keeps going in the background.** Leave the Jarvis section and the
+  conversation goes on: a small orb in the corner shows what Jarvis is doing,
+  with pause and hang up, and takes you back on a click.
+- **Voice commands.** "Stop" cuts Jarvis off, "pause" / "reprends" stop and
+  restart listening, "nouvelle discussion" starts a new session and "fin de
+  session" hangs up. Clicking the orb while live pauses too.
+- **Uses your tools.** Jarvis knows which tool servers Precursor has (Microsoft
+  365 through WorkIQ, home automation, web search, GitHub...) and hands any
+  request needing live data or an action to Precursor's assistant, which runs
+  them in the session's chat; it shows as a card while it works.
 - **Knows your work.** It searches your topics, chats and agents with
   Precursor IQ (the hits show up as clickable sources) and reads a
   conversation before talking about it.
@@ -15,7 +28,7 @@ on Azure Voice Live.
   agent with a proper brief, or sends a follow-up to one that exists; the
   conversation shows up as a link.
 - **Shows, too.** When seeing helps (figures, steps, a comparison) it draws a
-  small HTML canvas next to its answer, kept in the Jarvis chat's canvases.
+  small HTML canvas next to its answer, kept in the session chat's canvases.
 - **Suggests where to go next**, as buttons, when its answer offers options;
   a click says it for you.
 

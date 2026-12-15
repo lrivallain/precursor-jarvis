@@ -4,13 +4,13 @@
  */
 
 import { AudioWaveform } from "lucide-react";
-import type { ReactNode } from "react";
+import * as host from "@precursor/host";
 import { registerSection, registerSettingsPage } from "@precursor/host";
-import type { SectionHost } from "@precursor/host";
+import type { OverlayPlugin } from "@precursor/host";
 import { JarvisMain } from "./JarvisMain";
 import { JarvisSidebar } from "./JarvisSidebar";
 import { JarvisSettingsPage } from "./SettingsPage";
-import { JarvisProvider } from "./context";
+import { MiniOrb } from "./MiniOrb";
 import { PLUGIN_ID } from "./ids";
 import { installStyles } from "./styles";
 
@@ -34,9 +34,6 @@ registerSection({
     hoverTab: "hover:bg-violet-500/10 hover:text-violet-600 dark:hover:text-violet-400",
   },
   accent: { light: "#7c3aed", dark: "#a78bfa" },
-  Provider: ({ children }: { host: SectionHost; children: ReactNode }) => (
-    <JarvisProvider>{children}</JarvisProvider>
-  ),
   Sidebar: JarvisSidebar,
   Main: JarvisMain,
 });
@@ -47,3 +44,9 @@ registerSettingsPage({
   icon: AudioWaveform,
   Component: JarvisSettingsPage,
 });
+
+// Hosts older than the overlays API have no `registerOverlay`: Jarvis then
+// stops with its section, as before. A namespace import keeps that a runtime
+// check instead of a module link error.
+const registerOverlay = (host as { registerOverlay?: (overlay: OverlayPlugin) => void }).registerOverlay;
+registerOverlay?.({ id: PLUGIN_ID, Component: MiniOrb });

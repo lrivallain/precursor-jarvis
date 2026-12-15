@@ -1,18 +1,23 @@
 import { useEffect, useRef } from "react";
 import { Bot, Hand, MessageSquare, Hash, Sparkles } from "lucide-react";
+import { SessionControls } from "./SessionControls";
 import type { SectionHost } from "@precursor/host";
 import { EntryView } from "./Entries";
 import { JarvisOrb } from "./JarvisOrb";
 import { openConversation } from "./open";
 import { TOOL_LABEL } from "./toolLabels";
-import { useJarvisContext } from "./context";
+import { jarvis } from "./jarvisStore";
+import { useJarvis } from "./useJarvis";
 
 const KIND_ICON = { topic: Hash, chat: MessageSquare, agent: Bot } as const;
 
 export function JarvisMain({ host }: { host: SectionHost }) {
-  const { status, earlier, phase, error, transcript, start, stop, interrupt, say, levels } = useJarvisContext();
+  const { status, earlier, phase, error, transcript, viewing, transcriptOf, sessions } = useJarvis();
   const end = useRef<HTMLDivElement>(null);
-  const entries = [...earlier, ...transcript.entries];
+  const current = viewing !== null && viewing === transcriptOf;
+  const entries = current ? [...earlier, ...transcript.entries] : earlier;
+  const past = phase === "idle" && viewing !== null && !current;
+  const title = sessions.find((s) => s.public_id === viewing)?.title;
   const last = transcript.entries.at(-1);
   const tool = transcript.tool ? TOOL_LABEL[transcript.tool] : null;
 
@@ -23,7 +28,7 @@ export function JarvisMain({ host }: { host: SectionHost }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="relative z-10 flex flex-col items-center gap-3 px-6 pt-6 pb-1">
-        <JarvisOrb phase={phase} levels={levels} onClick={() => (phase === "idle" ? void start() : stop())} />
+        <JarvisOrb phase={phase} levels={jarvis.levels} onClick={() => orbClick(phase)} />
         <div className="flex h-8 items-center gap-2 text-xs text-muted">
           {tool ? (
             <span className="flex items-center gap-1.5 text-violet-600 dark:text-violet-300">
@@ -32,18 +37,22 @@ export function JarvisMain({ host }: { host: SectionHost }) {
           ) : phase === "speaking" ? (
             <button
               type="button"
-              onClick={interrupt}
+              onClick={() => jarvis.interrupt()}
               className="flex items-center gap-1.5 rounded-full border border-border px-3 py-1 hover:bg-violet-500/10"
             >
               <Hand size={14} /> Interrompre
             </button>
           ) : phase === "idle" ? (
-            <span>Cliquez sur l'orbe et parlez. Vous pouvez couper la parole à Jarvis.</span>
+            <span>
+              {past && title ? `Session « ${title} ». ` : ""}
+              Cliquez sur l'orbe et parlez, ou dites « pause », « stop », « nouvelle discussion ».
+            </span>
           ) : (
             <span>
               {status?.model} · {status?.voice.split(":")[0]}
             </span>
           )}
+          <SessionControls phase={phase} viewing={viewing} past={past} />
         </div>
         {status && !status.ready && (
           <div className="max-w-xl rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm text-text">
@@ -55,7 +64,7 @@ export function JarvisMain({ host }: { host: SectionHost }) {
             {error}
           </div>
         )}
-        {transcript.opened.length > 0 && (
+        {current && transcript.opened.length > 0 && (
           <div className="flex flex-wrap justify-center gap-2">
             {transcript.opened.map((ref) => {
               const Icon = KIND_ICON[ref.kind];
@@ -77,15 +86,15 @@ export function JarvisMain({ host }: { host: SectionHost }) {
         <div className="jarvis-fade h-full overflow-y-auto px-6 pb-6 pt-20">
         <div className="mx-auto flex max-w-3xl flex-col gap-2">
           {entries.map((entry) => (
-            <EntryView key={entry.id} entry={entry} host={host} onAsk={say} />
+            <EntryView key={entry.id} entry={entry} host={host} onAsk={(text) => jarvis.say(text)} />
           ))}
-          {transcript.suggestions.length > 0 && phase !== "idle" && (
+          {current && transcript.suggestions.length > 0 && phase !== "idle" && (
             <div className="flex flex-wrap justify-end gap-2 pt-1">
               {transcript.suggestions.map((text) => (
                 <button
                   key={text}
                   type="button"
-                  onClick={() => say(text)}
+                  onClick={() => jarvis.say(text)}
                   className="flex items-center gap-1.5 rounded-full border border-violet-500/40 px-3 py-1 text-xs text-text hover:bg-violet-500/10"
                 >
                   <Sparkles size={12} className="text-violet-600 dark:text-violet-300" /> {text}
@@ -101,4 +110,11 @@ export function JarvisMain({ host }: { host: SectionHost }) {
       </div>
     </div>
   );
+}
+
+/** The orb starts a new session when idle; while live it pauses or resumes listening. */
+function orbClick(phase: string): void {
+  if (phase === "idle") void jarvis.start(null);
+  else if (phase === "paused") jarvis.setListening(true);
+  else if (phase !== "connecting") jarvis.setListening(false);
 }

@@ -48,7 +48,7 @@ TOOLS: list[dict[str, Any]] = [
     ),
     _fn(
         "ask_precursor",
-        "Ask Precursor's own assistant, which has the user's tool servers: Microsoft 365 through WorkIQ (mail, calendar, Teams, files, people), GitHub and any other MCP server. Use it for anything about the user's mail, meetings, documents or other tools, or for deeper research. It can take up to a minute or two: say so before calling.",
+        "Ask Precursor's own assistant, which uses the user's tool servers by itself (listed in your instructions): Microsoft 365 through WorkIQ, home automation, web search and news, GitHub and any other MCP server. Call it for anything needing live data, the outside world or an action, before ever saying you cannot. It can take up to a minute or two: say so before calling.",
         {
             "request": {
                 "type": "string",

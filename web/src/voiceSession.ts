@@ -26,9 +26,10 @@ function analyser(ctx: AudioContext): AnalyserNode {
   return node;
 }
 
-function liveUrl(): string {
+function liveUrl(resuming: string | null): string {
   const scheme = location.protocol === "https:" ? "wss" : "ws";
-  return `${scheme}://${location.host}/api/jarvis/live`;
+  const query = resuming ? `?session=${encodeURIComponent(resuming)}` : "";
+  return `${scheme}://${location.host}/api/jarvis/live${query}`;
 }
 
 export class VoiceSession {
@@ -45,7 +46,11 @@ export class VoiceSession {
   private playHead = 0;
   private sources = new Set<AudioBufferSourceNode>();
 
-  constructor(private readonly handlers: VoiceSessionHandlers) {}
+  /** `resuming`: the public id of a past session to continue, else a new one starts. */
+  constructor(
+    private readonly handlers: VoiceSessionHandlers,
+    private readonly resuming: string | null = null,
+  ) {}
 
   async start(): Promise<void> {
     const ctx = new AudioContext({ sampleRate: SAMPLE_RATE });
@@ -67,7 +72,7 @@ export class VoiceSession {
     this.outBus.connect(this.output.node);
     this.outBus.connect(this.outLevel);
 
-    const ws = new WebSocket(liveUrl());
+    const ws = new WebSocket(liveUrl(this.resuming));
     this.ws = ws;
     ws.onmessage = (m) => this.receive(JSON.parse(String(m.data)) as VoiceEvent);
     ws.onclose = () => {
@@ -128,9 +133,14 @@ export class VoiceSession {
 
   /** Say `text` for the user (a picked suggestion, a canvas's question). */
   say(text: string): boolean {
-    if (this.ws?.readyState !== WebSocket.OPEN) return false;
     this.silence();
-    this.ws.send(JSON.stringify({ type: "jarvis.say", text }));
+    return this.send({ type: "jarvis.say", text });
+  }
+
+  /** Send one event to the relay; false when the connection isn't open. */
+  send(event: VoiceEvent): boolean {
+    if (this.ws?.readyState !== WebSocket.OPEN) return false;
+    this.ws.send(JSON.stringify(event));
     return true;
   }
 

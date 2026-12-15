@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from precursor.plugin_api import ChatLine, ConversationRef
+from precursor.plugin_api import ChatLine, ConversationRef, ToolInfo, ToolServer
 from precursor_jarvis.config import JarvisSettings
 from precursor_jarvis.session import instructions, session_config, voice
 from precursor_jarvis.tools import TOOLS, ToolContext, conversation_id, run_tool
@@ -19,6 +19,15 @@ def test_instructions_carry_recent_work_history_and_user_notes() -> None:
     assert "Tutoie-moi." in text
     assert "Budget 2027" in text
     assert "On parlait du budget" in text
+
+
+def test_instructions_list_the_tool_servers_jarvis_can_reach() -> None:
+    tools = [ToolInfo(f"tool_{i}", "") for i in range(10)]
+    servers = [ToolServer("home-assistant", tools), ToolServer("workiq", [ToolInfo("ask", "")])]
+    text = instructions(JarvisSettings(), [], [], servers, resumed=True)
+    assert "- home-assistant : tool_0" in text and "(+2)" in text
+    assert "- workiq : ask" in text
+    assert "jamais « je n'ai pas accès »" in text
 
 
 def test_voices_are_typed_by_their_name() -> None:

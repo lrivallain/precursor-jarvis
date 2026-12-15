@@ -18,6 +18,7 @@ from urllib.parse import urlencode
 
 from precursor.plugin_api import ConversationRef, SessionLocal, append_chat_message
 from precursor_jarvis import followups
+from precursor_jarvis.commands import Command, detect
 from precursor_jarvis.config import API_VERSION
 from precursor_jarvis.echo import EchoGuard
 from precursor_jarvis.tools import DISPLAY_ONLY, ToolContext, run_tool
@@ -33,6 +34,8 @@ BROWSER_EVENTS = frozenset(
 SAY = "jarvis.say"
 #: The page's own event: whether Jarvis's audio is playing (for the echo guard).
 PLAYBACK = "jarvis.playback"
+#: The page's own event: pause or resume listening (the orb, a shortcut).
+LISTENING = "jarvis.listening"
 _MAX_SAY = 2000
 #: How much of a tool's result the page shows in its card.
 _SHOWN_OUTPUT = 4000
@@ -61,8 +64,18 @@ def _assistant_text(item: dict[str, Any]) -> str:
 
 
 class Relay:
-    def __init__(self, browser: Browser, upstream: Upstream, chat: ConversationRef) -> None:
+    def __init__(
+        self,
+        browser: Browser,
+        upstream: Upstream,
+        chat: ConversationRef,
+        turn_detection: dict[str, Any] | None = None,
+    ) -> None:
         self.browser = browser
+        self.turn_detection = turn_detection
+        # Paused: Jarvis hears but neither answers nor keeps what it hears,
+        # until "reprends" (or the page) wakes it.
+        self.paused = False
         self.upstream = upstream
         self.chat = chat
         self.tools = ToolContext(chat=chat, tell=self._tell)
@@ -108,6 +121,8 @@ class Relay:
                 await self.say(str(event.get("text") or ""))
             elif event.get("type") == PLAYBACK:
                 self.echo.playback(bool(event.get("playing")))
+            elif event.get("type") == LISTENING:
+                await self._set_paused(not event.get("on"))
 
     async def say(self, text: str) -> None:
         """Put the user's picked text in the conversation, as if they had said it."""
@@ -173,18 +188,49 @@ class Relay:
         if self._last_turn:
             self._trigger[rid] = self._last_turn
             self._last_turn = None
+            if self.paused:
+                await self._drop_turn(self._trigger[rid], "paused")
 
     async def _transcribed(self, item_id: str, transcript: str) -> None:
         self._awaiting.discard(item_id)
         if self.echo.is_echo(item_id, transcript):
-            await self._drop_echo(item_id)
+            await self._drop_turn(item_id, "echo")
+        elif (command := detect(transcript)) is not None:
+            await self._drop_turn(item_id, "command")
+            await self._command(command)
+        elif self.paused:
+            await self._drop_turn(item_id, "paused")
         else:
             await self._store("user", transcript)
         await self._flush()
 
-    async def _drop_echo(self, item_id: str) -> None:
-        """Forget a turn that was Jarvis hearing itself, and the reply it got."""
-        logger.info("Jarvis heard itself; dropping turn %s", item_id)
+    async def _command(self, command: Command) -> None:
+        logger.info("Jarvis voice command: %s", command)
+        if command in ("pause", "resume"):
+            await self._set_paused(command == "pause")
+        # The page acts on the rest: hush, end or restart the session.
+        await self._tell({"type": "jarvis.command", "name": command})
+
+    async def _set_paused(self, paused: bool) -> None:
+        if paused == self.paused:
+            return
+        self.paused = paused
+        if self.turn_detection is not None:
+            # No answer on its own while paused; the guard in _response_created
+            # covers a service that ignores the setting.
+            detection = {**self.turn_detection, "create_response": not paused}
+            await self.upstream.send(
+                json.dumps({"type": "session.update", "session": {"turn_detection": detection}})
+            )
+        await self._tell({"type": "jarvis.paused", "paused": paused})
+
+    async def _drop_turn(self, item_id: str, reason: str) -> None:
+        """Forget a turn that was not for the model (Jarvis's own echo, a
+        command, talk while paused), and the reply it got."""
+        if item_id in self._echoes:
+            return
+        if reason == "echo":
+            logger.info("Jarvis heard itself; dropping turn %s", item_id)
         self._echoes.add(item_id)
         self._held = [(t, text) for t, text in self._held if t != item_id]
         rid = next((r for r, t in self._trigger.items() if t == item_id), None)
@@ -195,6 +241,7 @@ class Relay:
         await self._tell(
             {
                 "type": "jarvis.echo",
+                "reason": reason,
                 "item_id": item_id,
                 "cancelled": cancelled,
                 "items": list(self._items_of.get(rid or "", [])),
