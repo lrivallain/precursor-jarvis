@@ -15,7 +15,8 @@ on Azure Voice Live.
   conversation goes on: the same orb, small, which you can drag anywhere, shows
   what Jarvis is doing. Its wave follows the voice, an arc turns while Jarvis
   works and it greys out while paused. Hover either orb for the action that
-  fits (pause, resume, cut Jarvis off); click the small one to go back.
+  fits (pause, resume, cut Jarvis off); click the small one to go back. The
+  section's icon, the orb's wave, turns too while a session is live.
 - **Voice commands.** "Stop" cuts Jarvis off, "pause" / "reprends" stop and
   restart listening, "nouvelle discussion" starts a new session and "fin de
   session" hangs up. Clicking the orb while live pauses too.

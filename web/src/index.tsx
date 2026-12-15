@@ -3,10 +3,10 @@
  * bundle registers the section and its settings page.
  */
 
-import { AudioWaveform } from "lucide-react";
 import * as host from "@precursor/host";
 import { registerSection, registerSettingsPage } from "@precursor/host";
 import type { OverlayPlugin } from "@precursor/host";
+import { JarvisIcon } from "./JarvisIcon";
 import { JarvisMain } from "./JarvisMain";
 import { JarvisSidebar } from "./JarvisSidebar";
 import { JarvisSettingsPage } from "./SettingsPage";
@@ -19,7 +19,7 @@ installStyles();
 registerSection({
   id: PLUGIN_ID,
   label: "Jarvis",
-  icon: AudioWaveform,
+  icon: JarvisIcon,
   description: "Talk it through out loud; Jarvis searches your work and starts topics, chats or agents.",
   openLabel: "Talk to Jarvis",
   keywords: "jarvis voice assistant speech talk vocal",
@@ -41,7 +41,7 @@ registerSection({
 registerSettingsPage({
   id: PLUGIN_ID,
   label: "Jarvis",
-  icon: AudioWaveform,
+  icon: JarvisIcon,
   Component: JarvisSettingsPage,
 });
 

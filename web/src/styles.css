@@ -77,3 +77,16 @@
 .jarvis-mini:active {
   cursor: grabbing;
 }
+
+/* The section icon turns slowly while a voice session is live. */
+@keyframes jarvis-icon-turn {
+  to { transform: rotate(360deg); }
+}
+.jarvis-icon-live {
+  animation: jarvis-icon-turn 3s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .jarvis-icon-live {
+    animation: none;
+  }
+}
