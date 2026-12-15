@@ -76,6 +76,16 @@ describe("transcript", () => {
   });
 });
 
+describe("echo", () => {
+  it("drops the turn Jarvis heard of itself and the reply it got", () => {
+    let s = reduce(EMPTY, { type: "response.audio_transcript.done", item_id: "a0", transcript: "Tout s'emboîte." });
+    s = reduce(s, { type: "input_audio_buffer.committed", item_id: "u1" });
+    s = reduce(s, { type: "response.audio_transcript.delta", item_id: "a1", delta: "Parfait" });
+    s = reduce(s, { type: "jarvis.echo", item_id: "u1", cancelled: true, items: ["a1"] });
+    expect(s.entries.map((e) => e.id)).toEqual(["a-a0"]);
+  });
+});
+
 describe("history", () => {
   it("turns a stored canvas fence back into a visual", () => {
     const e = fromHistory("h1", "assistant", "Mon plan\n\n```canvas\nabc/mon plan.canvas.html\n```");

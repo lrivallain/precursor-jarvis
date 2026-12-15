@@ -244,3 +244,43 @@ async def test_a_question_without_suggestions_gets_them_looked_for(
         await relay.handle({"type": "response.done", "response": {"output": [_spoken(text)]}})
     await asyncio.gather(*relay.tools.background)
     assert looked == ["Le rollback ou les index ?"]
+
+
+async def test_jarvis_hearing_itself_is_dropped_with_its_reply(chat: ConversationRef) -> None:
+    upstream, browser = FakeUpstream(), FakeBrowser()
+    relay = Relay(browser, upstream, chat)
+    events: list[dict[str, Any]] = [
+        {"type": "response.audio_transcript.delta", "delta": "Exactement, tout s'emboîte bien."},
+        {"type": "input_audio_buffer.speech_started", "item_id": "u1"},
+        {"type": "input_audio_buffer.committed", "item_id": "u1"},
+        {"type": "response.created", "response": {"id": "r1"}},
+        {"type": "response.output_item.added", "response_id": "r1", "item": {"id": "a1"}},
+    ]
+    relay.echo.playback(True)
+    for event in events:
+        await relay.handle(event)
+    await relay.handle(
+        {
+            "type": "conversation.item.input_audio_transcription.completed",
+            "item_id": "u1",
+            "transcript": "Exactement, tout s'emboite bien.",
+        }
+    )
+    await relay.handle(
+        {
+            "type": "response.done",
+            "response": {"id": "r1", "output": [_spoken("Parfait !") | {"id": "a1"}]},
+        }
+    )
+    assert [e["type"] for e in upstream.sent] == [
+        "response.cancel",
+        "conversation.item.delete",
+        "conversation.item.delete",
+    ]
+    assert browser.got[-1] == {
+        "type": "jarvis.echo",
+        "item_id": "u1",
+        "cancelled": True,
+        "items": ["a1"],
+    }
+    assert await _lines(chat) == []

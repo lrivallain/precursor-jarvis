@@ -139,6 +139,12 @@ export function reduce(state: TranscriptState, ev: Ev): TranscriptState {
         opened: opened && !known ? [opened, ...state.opened] : state.opened,
       };
     }
+    // Jarvis heard itself: its turn and the reply it got are not real.
+    case "jarvis.echo": {
+      const gone = new Set([`u-${str(ev.item_id)}`]);
+      for (const id of Array.isArray(ev.items) ? ev.items : []) gone.add(`a-${str(id)}`);
+      return { ...state, entries: state.entries.filter((e) => !gone.has(e.id)) };
+    }
     case "jarvis.visual":
       return visual(state, ev);
     case "jarvis.sources": {

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { BookOpen, Bot, Hand, MessageSquare, Hash, Search, History, Rocket, Send, Sparkles } from "lucide-react";
+import { BookOpen, Bot, Hand, MessageSquare, Hash, Search, History, Rocket, Send, Sparkles, Wrench } from "lucide-react";
 import type { SectionHost } from "@precursor/host";
 import { EntryView } from "./Entries";
 import { JarvisOrb } from "./JarvisOrb";
@@ -11,6 +11,7 @@ const TOOL_LABEL: Record<string, { label: string; Icon: typeof Search }> = {
   recent_conversations: { label: "Coup d'œil aux conversations récentes…", Icon: History },
   read_conversation: { label: "Lecture de la conversation…", Icon: BookOpen },
   open_conversation: { label: "Recherche de la conversation…", Icon: History },
+  ask_precursor: { label: "Precursor s'en occupe (outils, Microsoft 365…)", Icon: Wrench },
   start_conversation: { label: "Lancement d'une conversation…", Icon: Rocket },
   continue_conversation: { label: "Envoi à la conversation…", Icon: Send },
 };
@@ -18,7 +19,7 @@ const TOOL_LABEL: Record<string, { label: string; Icon: typeof Search }> = {
 const KIND_ICON = { topic: Hash, chat: MessageSquare, agent: Bot } as const;
 
 export function JarvisMain({ host }: { host: SectionHost }) {
-  const { status, earlier, phase, error, transcript, start, stop, interrupt, say } = useJarvisContext();
+  const { status, earlier, phase, error, transcript, start, stop, interrupt, say, levels } = useJarvisContext();
   const end = useRef<HTMLDivElement>(null);
   const entries = [...earlier, ...transcript.entries];
   const last = transcript.entries.at(-1);
@@ -30,8 +31,8 @@ export function JarvisMain({ host }: { host: SectionHost }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex flex-col items-center gap-3 border-b border-border px-6 py-8">
-        <JarvisOrb phase={phase} onClick={() => (phase === "idle" ? void start() : stop())} />
+      <div className="relative z-10 flex flex-col items-center gap-3 px-6 pt-6 pb-1">
+        <JarvisOrb phase={phase} levels={levels} onClick={() => (phase === "idle" ? void start() : stop())} />
         <div className="flex h-8 items-center gap-2 text-xs text-muted">
           {tool ? (
             <span className="flex items-center gap-1.5 text-violet-600 dark:text-violet-300">
@@ -81,7 +82,8 @@ export function JarvisMain({ host }: { host: SectionHost }) {
           </div>
         )}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+      <div className="relative min-h-0 flex-1">
+        <div className="jarvis-fade h-full overflow-y-auto px-6 pb-6 pt-20">
         <div className="mx-auto flex max-w-3xl flex-col gap-2">
           {entries.map((entry) => (
             <EntryView key={entry.id} entry={entry} host={host} onAsk={say} />
@@ -102,6 +104,9 @@ export function JarvisMain({ host }: { host: SectionHost }) {
           )}
           <div ref={end} />
         </div>
+        </div>
+        {/* Older lines blur and fade out under the orb instead of hitting a hard edge. */}
+        <div className="jarvis-blur pointer-events-none absolute inset-x-0 top-0 h-28" />
       </div>
     </div>
   );

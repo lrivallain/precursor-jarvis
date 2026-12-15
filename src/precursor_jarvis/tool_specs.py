@@ -47,6 +47,17 @@ TOOLS: list[dict[str, Any]] = [
         ["conversation"],
     ),
     _fn(
+        "ask_precursor",
+        "Ask Precursor's own assistant, which has the user's tool servers: Microsoft 365 through WorkIQ (mail, calendar, Teams, files, people), GitHub and any other MCP server. Use it for anything about the user's mail, meetings, documents or other tools, or for deeper research. It can take up to a minute or two: say so before calling.",
+        {
+            "request": {
+                "type": "string",
+                "description": "The full request, self-contained, written for someone who did not hear the conversation.",
+            }
+        },
+        ["request"],
+    ),
+    _fn(
         "start_conversation",
         "Hand a subject over to a NEW Precursor conversation that starts working on it right away: a topic for a lasting subject, a chat for a one-off question, an agent for a task to carry out.",
         {

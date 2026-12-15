@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from precursor.plugin_api import ChatLine, ConversationRef
 from precursor_jarvis.config import JarvisSettings
 from precursor_jarvis.session import instructions, session_config, voice
@@ -61,3 +63,27 @@ async def test_suggestions_go_to_the_page_three_at_most() -> None:
     args = '{"suggestions": ["Un", " ", "Deux", "Trois", "Quatre"]}'
     assert (await run_tool("suggest_followups", args, _ctx(told))).output == "Affiché."
     assert told == [{"type": "jarvis.suggestions", "items": ["Un", "Deux", "Trois"]}]
+
+
+async def test_a_request_to_precursor_runs_in_the_work_chat(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from precursor.plugin_api import AssistantAnswer
+    from precursor_jarvis import tools
+
+    asked: list[str] = []
+
+    async def ensure(_session: Any, owner: str, *, title: str) -> ConversationRef:
+        assert owner == "jarvis:work"
+        return ConversationRef("chat", 9, "w", title, "u")
+
+    async def ask(_chat_id: int, prompt: str, *, timeout: float) -> AssistantAnswer:
+        asked.append(prompt)
+        return AssistantAnswer("Trois réunions demain.[^1]", awaiting_approval=False)
+
+    monkeypatch.setattr(tools, "ensure_chat", ensure)
+    monkeypatch.setattr(tools, "ask_assistant", ask)
+    result = await run_tool("ask_precursor", '{"request": "Mon agenda de demain ?"}', _ctx([]))
+    assert result.output == "Trois réunions demain."
+    assert result.opened and result.opened.title == tools.WORK_CHAT
+    assert asked[0].startswith("Mon agenda de demain ?")

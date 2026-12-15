@@ -50,6 +50,7 @@ export function useJarvis() {
       const err = ev.error as { message?: string } | undefined;
       setError(err?.message ?? "Voice Live error");
     }
+    if (ev.type === "jarvis.echo" && ev.cancelled) session.current?.hush();
     setPhase((p) => nextPhase(p, ev));
     dispatch(ev);
   }, []);
@@ -82,5 +83,7 @@ export function useJarvis() {
     if (clean && session.current?.say(clean)) dispatch({ type: "jarvis.said", text: clean });
   }, []);
 
-  return { status, earlier, phase, error, transcript, start, stop, interrupt, say, refresh };
+  const levels = useCallback(() => session.current?.levels() ?? { mic: 0, out: 0 }, []);
+
+  return { status, earlier, phase, error, transcript, start, stop, interrupt, say, levels, refresh };
 }

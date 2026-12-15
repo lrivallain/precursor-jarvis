@@ -19,6 +19,7 @@ from urllib.parse import urlencode
 from precursor.plugin_api import ConversationRef, SessionLocal, append_chat_message
 from precursor_jarvis import followups
 from precursor_jarvis.config import API_VERSION
+from precursor_jarvis.echo import EchoGuard
 from precursor_jarvis.tools import DISPLAY_ONLY, ToolContext, run_tool
 
 logger = logging.getLogger(__name__)
@@ -30,6 +31,8 @@ BROWSER_EVENTS = frozenset(
 )
 #: The page's own event: text the user picked (a suggestion, a canvas's ask).
 SAY = "jarvis.say"
+#: The page's own event: whether Jarvis's audio is playing (for the echo guard).
+PLAYBACK = "jarvis.playback"
 _MAX_SAY = 2000
 
 
@@ -67,8 +70,15 @@ class Relay:
         # user items committed but not transcribed yet, and the replies held
         # back until they are, so the chat keeps question before answer.
         self._awaiting: set[str] = set()
-        self._held: list[str] = []
-        self._responding = False
+        self._held: list[tuple[str | None, str]] = []
+        # Which user turn each response answers, and the items it produced:
+        # what goes when that turn turns out to be Jarvis's own echo.
+        self.echo = EchoGuard()
+        self._echoes: set[str] = set()
+        self._last_turn: str | None = None
+        self._trigger: dict[str, str] = {}
+        self._items_of: dict[str, list[str]] = {}
+        self._active: str | None = None
 
     async def run(self) -> None:
         tasks = [asyncio.create_task(self._down()), asyncio.create_task(self._up())]
@@ -94,13 +104,15 @@ class Relay:
                 await self.upstream.send(raw)
             elif event.get("type") == SAY:
                 await self.say(str(event.get("text") or ""))
+            elif event.get("type") == PLAYBACK:
+                self.echo.playback(bool(event.get("playing")))
 
     async def say(self, text: str) -> None:
         """Put the user's picked text in the conversation, as if they had said it."""
         text = text.strip()[:_MAX_SAY]
         if not text:
             return
-        if self._responding:
+        if self._active:
             await self.upstream.send(json.dumps({"type": "response.cancel"}))
         await self.upstream.send(
             json.dumps(
@@ -130,32 +142,86 @@ class Relay:
     async def handle(self, event: dict[str, Any]) -> None:
         kind = event.get("type")
         if kind == "response.created":
-            self._responding = True
+            await self._response_created(event.get("response") or {})
+        elif kind == "response.output_item.added":
+            rid, item = str(event.get("response_id")), event.get("item") or {}
+            self._items_of.setdefault(rid, []).append(str(item.get("id")))
+        elif kind == "response.audio_transcript.delta":
+            self.echo.heard(str(event.get("delta") or ""))
+        elif kind == "input_audio_buffer.speech_started":
+            self.echo.speech_started(str(event.get("item_id")))
         elif kind == "input_audio_buffer.committed":
-            self._awaiting.add(str(event.get("item_id")))
+            self._last_turn = str(event.get("item_id"))
+            self._awaiting.add(self._last_turn)
         elif kind == "conversation.item.input_audio_transcription.completed":
-            self._awaiting.discard(str(event.get("item_id")))
-            await self._store("user", str(event.get("transcript") or ""))
-            await self._flush()
+            await self._transcribed(str(event.get("item_id")), str(event.get("transcript") or ""))
         elif kind == "conversation.item.input_audio_transcription.failed":
             self._awaiting.discard(str(event.get("item_id")))
             await self._flush()
         elif kind == "response.function_call_arguments.done":
             self._arguments[str(event.get("call_id"))] = str(event.get("arguments") or "")
         elif kind == "response.done":
-            self._responding = False
             await self._response_done(event.get("response") or {})
         elif kind == "error":
             logger.warning("Voice Live error: %s", event.get("error"))
 
+    async def _response_created(self, response: dict[str, Any]) -> None:
+        rid = str(response.get("id"))
+        self._active = rid
+        if self._last_turn:
+            self._trigger[rid] = self._last_turn
+            self._last_turn = None
+
+    async def _transcribed(self, item_id: str, transcript: str) -> None:
+        self._awaiting.discard(item_id)
+        if self.echo.is_echo(item_id, transcript):
+            await self._drop_echo(item_id)
+        else:
+            await self._store("user", transcript)
+        await self._flush()
+
+    async def _drop_echo(self, item_id: str) -> None:
+        """Forget a turn that was Jarvis hearing itself, and the reply it got."""
+        logger.info("Jarvis heard itself; dropping turn %s", item_id)
+        self._echoes.add(item_id)
+        self._held = [(t, text) for t, text in self._held if t != item_id]
+        rid = next((r for r, t in self._trigger.items() if t == item_id), None)
+        cancelled = rid is not None and rid == self._active
+        if cancelled:
+            await self.upstream.send(json.dumps({"type": "response.cancel"}))
+        await self._delete([item_id])
+        await self._tell(
+            {
+                "type": "jarvis.echo",
+                "item_id": item_id,
+                "cancelled": cancelled,
+                "items": list(self._items_of.get(rid or "", [])),
+            }
+        )
+
+    async def _delete(self, item_ids: list[str]) -> None:
+        for item_id in item_ids:
+            await self.upstream.send(
+                json.dumps({"type": "conversation.item.delete", "item_id": item_id})
+            )
+
     async def _response_done(self, response: dict[str, Any]) -> None:
+        rid = str(response.get("id"))
+        if self._active == rid:
+            self._active = None
+        trigger = self._trigger.pop(rid, None)
+        self._items_of.pop(rid, None)
+        output = response.get("output") or []
+        if trigger in self._echoes:
+            await self._delete([str(item.get("id")) for item in output if item.get("id")])
+            return
         said = ""
         called: list[str] = []
-        for item in response.get("output") or []:
+        for item in output:
             if item.get("type") == "message":
                 text = _assistant_text(item)
                 said = text or said
-                await self._reply(text)
+                await self._reply(text, trigger)
             elif item.get("type") == "function_call":
                 called.append(await self._call(item))
         # A tool's result needs an answer, unless the model already spoke and
@@ -199,9 +265,9 @@ class Relay:
         )
         return name
 
-    async def _reply(self, text: str) -> None:
+    async def _reply(self, text: str, trigger: str | None = None) -> None:
         if self._awaiting:
-            self._held.append(text)
+            self._held.append((trigger, text))
         else:
             await self._store("assistant", text)
 
@@ -209,7 +275,7 @@ class Relay:
         if self._awaiting:
             return
         held, self._held = self._held, []
-        for text in held:
+        for _trigger, text in held:
             await self._store("assistant", text)
 
     async def _store(self, role: Literal["user", "assistant"], text: str) -> None:

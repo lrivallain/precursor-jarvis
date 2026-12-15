@@ -7,6 +7,7 @@
  * starts talking (barge-in; the service truncates its own side).
  */
 
+import { echoCancelledOutput, type Output } from "./loopback";
 import { CAPTURE_WORKLET, SAMPLE_RATE, fromBase64, pcm16ToFloat, toBase64 } from "./pcm";
 
 export type VoiceEvent = { type: string; [key: string]: unknown };
@@ -16,6 +17,13 @@ export interface VoiceSessionHandlers {
   /** Whether Jarvis's audio is playing, as it starts and drains. */
   onSpeaking: (speaking: boolean) => void;
   onClosed: () => void;
+}
+
+function analyser(ctx: AudioContext): AnalyserNode {
+  const node = ctx.createAnalyser();
+  node.fftSize = 512;
+  node.smoothingTimeConstant = 0.6;
+  return node;
 }
 
 function liveUrl(): string {
@@ -28,6 +36,12 @@ export class VoiceSession {
   private ctx: AudioContext | null = null;
   private mic: MediaStream | null = null;
   private node: AudioWorkletNode | null = null;
+  private output: Output | null = null;
+  private outBus: GainNode | null = null;
+  private micLevel: AnalyserNode | null = null;
+  private outLevel: AnalyserNode | null = null;
+  private samples = new Float32Array(512);
+  private playing = false;
   private playHead = 0;
   private sources = new Set<AudioBufferSourceNode>();
 
@@ -43,7 +57,15 @@ export class VoiceSession {
       audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true },
     });
     this.node = new AudioWorkletNode(ctx, "jarvis-pcm");
-    ctx.createMediaStreamSource(this.mic).connect(this.node);
+    const mic = ctx.createMediaStreamSource(this.mic);
+    mic.connect(this.node);
+    this.micLevel = analyser(ctx);
+    mic.connect(this.micLevel);
+    this.output = await echoCancelledOutput(ctx);
+    this.outBus = ctx.createGain();
+    this.outLevel = analyser(ctx);
+    this.outBus.connect(this.output.node);
+    this.outBus.connect(this.outLevel);
 
     const ws = new WebSocket(liveUrl());
     this.ws = ws;
@@ -64,6 +86,12 @@ export class VoiceSession {
     ws?.close();
     this.silence();
     this.node?.disconnect();
+    this.outBus?.disconnect();
+    this.output?.close();
+    this.output = null;
+    this.outBus = null;
+    this.micLevel = null;
+    this.outLevel = null;
     this.mic?.getTracks().forEach((t) => t.stop());
     void this.ctx?.close();
     this.node = null;
@@ -78,6 +106,24 @@ export class VoiceSession {
     if (this.ws?.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify({ type: "response.cancel" }));
     }
+  }
+
+  /** How loud the microphone and Jarvis are right now, 0 to 1 (for the orb). */
+  levels(): { mic: number; out: number } {
+    return { mic: this.rms(this.micLevel), out: this.rms(this.outLevel) };
+  }
+
+  /** Stop Jarvis's audio without asking the service to cancel (it already did). */
+  hush(): void {
+    this.silence();
+  }
+
+  private rms(node: AnalyserNode | null): number {
+    if (!node) return 0;
+    node.getFloatTimeDomainData(this.samples);
+    let sum = 0;
+    for (const v of this.samples) sum += v * v;
+    return Math.min(1, Math.sqrt(sum / this.samples.length) * 4);
   }
 
   /** Say `text` for the user (a picked suggestion, a canvas's question). */
@@ -105,16 +151,26 @@ export class VoiceSession {
     buffer.copyToChannel(samples, 0);
     const src = ctx.createBufferSource();
     src.buffer = buffer;
-    src.connect(ctx.destination);
+    src.connect(this.outBus ?? ctx.destination);
     this.playHead = Math.max(this.playHead, ctx.currentTime);
     src.start(this.playHead);
     this.playHead += buffer.duration;
     this.sources.add(src);
-    this.handlers.onSpeaking(true);
+    this.setPlaying(true);
     src.onended = () => {
       this.sources.delete(src);
-      if (this.sources.size === 0) this.handlers.onSpeaking(false);
+      if (this.sources.size === 0) this.setPlaying(false);
     };
+  }
+
+  /** Tell the page and the relay (its echo guard) when Jarvis is heard. */
+  private setPlaying(playing: boolean): void {
+    if (playing === this.playing) return;
+    this.playing = playing;
+    this.handlers.onSpeaking(playing);
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify({ type: "jarvis.playback", playing }));
+    }
   }
 
   private silence(): void {
@@ -128,6 +184,6 @@ export class VoiceSession {
     const wasSpeaking = this.sources.size > 0;
     this.sources.clear();
     this.playHead = 0;
-    if (wasSpeaking) this.handlers.onSpeaking(false);
+    if (wasSpeaking) this.setPlaying(false);
   }
 }
