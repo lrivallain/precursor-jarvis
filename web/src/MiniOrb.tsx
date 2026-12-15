@@ -10,7 +10,7 @@ const SIZE = 56;
 
 /**
  * Jarvis while the user is elsewhere in the app: the same orb as in the
- * Jarvis section, small, on frosted glass. Draggable anywhere (it remembers
+ * Jarvis section, small, with no background. Draggable anywhere (it remembers
  * where), starting left of the app's quick actions button. Its heart holds the
  * action on hover; a click elsewhere on it goes back to the Jarvis section.
  */
@@ -28,7 +28,7 @@ export function MiniOrb({ host }: { host: OverlayHost }) {
       {...handlers}
       data-phase={phase}
       style={{ left: pos.x, top: pos.y, width: SIZE, height: SIZE }}
-      className="jarvis-mini fixed z-40 touch-none select-none rounded-full shadow-[0_6px_20px_rgb(0_0_0/0.16)] backdrop-blur-md dark:shadow-[0_6px_20px_rgb(0_0_0/0.45)]"
+      className="jarvis-mini fixed z-40 touch-none select-none"
     >
       <JarvisOrb
         phase={phase}
@@ -36,6 +36,7 @@ export function MiniOrb({ host }: { host: OverlayHost }) {
         levels={jarvis.levels}
         size={SIZE}
         label={false}
+        glass={false}
         hint={`${status}\nCliquer pour revenir à Jarvis, glisser pour déplacer`}
         onClick={() => host.openSection(PLUGIN_ID)}
         ignoreClick={moved}

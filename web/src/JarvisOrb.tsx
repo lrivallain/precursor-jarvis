@@ -47,7 +47,13 @@ export function orbLabel(phase: Phase, working: boolean): string {
   return working && (phase === "listening" || phase === "thinking") ? "Au travail…" : PHASE_LABEL[phase];
 }
 
-function useOrbCanvas(phase: Phase, working: boolean, levels: () => { mic: number; out: number }, size: number) {
+function useOrbCanvas(
+  phase: Phase,
+  working: boolean,
+  levels: () => { mic: number; out: number },
+  size: number,
+  glass: boolean,
+) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const state = useRef({ phase, working });
   state.current = { phase, working };
@@ -73,11 +79,11 @@ function useOrbCanvas(phase: Phase, working: boolean, levels: () => { mic: numbe
       const { phase, working } = state.current;
       motion = blend(motion, motionFor(phase, working), Math.min(1, dt * 3));
       level += (levelFor(phase, levels()) - level) * Math.min(1, dt * 12);
-      drawOrb(g, el.width, t, motion, calm ? 0 : level, document.documentElement.classList.contains("dark"));
+      drawOrb(g, el.width, t, motion, calm ? 0 : level, document.documentElement.classList.contains("dark"), glass);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [levels, size]);
+  }, [levels, size, glass]);
 
   return canvas;
 }
@@ -94,6 +100,7 @@ export function JarvisOrb({
   onClick,
   size = 192,
   label = true,
+  glass = true,
   hint,
   ignoreClick,
 }: {
@@ -106,11 +113,13 @@ export function JarvisOrb({
   size?: number;
   /** Show the phase in the middle (too small to read on the mini orb). */
   label?: boolean;
+  /** The frosted disc behind the wave (the mini orb floats without one). */
+  glass?: boolean;
   hint: string;
   /** True when a click is the end of a drag, to be ignored. */
   ignoreClick?: () => boolean;
 }) {
-  const canvas = useOrbCanvas(phase, working, levels, size);
+  const canvas = useOrbCanvas(phase, working, levels, size, glass);
   const action = centerAction(phase);
   const button = Math.round(Math.min(size * 0.5, 60));
   const clicked = (run: () => void) => () => {

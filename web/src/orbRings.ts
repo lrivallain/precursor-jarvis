@@ -1,6 +1,6 @@
 /**
  * The orb's drawing, the same for the big orb and the mini orb: one wave in
- * violet, cyan and magenta on a disc of frosted glass. Its gradient turns, its
+ * violet, cyan and magenta, on a disc of frosted glass or on nothing. Its gradient turns, its
  * shape follows the voice, an arc turns while Jarvis works, and it fades to
  * grey while paused. Geometry is in units of a 200-unit square, so it scales
  * to any size. Pure apart from the canvas context.
@@ -121,6 +121,8 @@ export function drawOrb(
   motion: Motion,
   level: number,
   dark: boolean,
+  /** Draw the frosted disc behind the wave. */
+  glassy = true,
 ): void {
   const grey = fade(motion);
   const [violet, cyan, magenta] = (dark ? PALETTE.dark : PALETTE.light).map((c) => tint(c, grey));
@@ -130,7 +132,7 @@ export function drawOrb(
   g.clearRect(0, 0, size, size);
   g.setTransform(scale, 0, 0, scale, size / 2, size / 2);
   g.lineCap = "round";
-  glass(g, dark);
+  if (glassy) glass(g, dark);
 
   const radius = 62 + level * 10;
   const wobble = motion.wobble * 0.8 + motion.react * level * 0.75;
