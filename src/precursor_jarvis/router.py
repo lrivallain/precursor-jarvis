@@ -180,8 +180,9 @@ async def _open_session(
         "engine": settings.engine,
     }
     await browser.send_text(json.dumps(ready))
-    if not agenda and settings.engine != "chat":
-        # Read too late for the first instructions: hand it over once it is there.
+    if settings.engine != "chat":
+        # What was read too late for the first instructions, and fresher reads
+        # as the session goes on, reach the realtime model when they change.
         def later(agenda: str) -> str:
             return instructions(
                 settings,
@@ -192,7 +193,8 @@ async def _open_session(
                 known=prefetch.context_block(agenda),
             )
 
-        _background.add(late := asyncio.create_task(_late_agenda(upstream, reading, later)))
+        briefing = _keep_briefed(upstream, reading, later, agenda)
+        _background.add(late := asyncio.create_task(briefing))
         late.add_done_callback(_background.discard)
     engine = settings.engine
     if engine != "realtime" and not streams_turns():
@@ -231,17 +233,24 @@ async def _open_session(
 _background: set[asyncio.Task[None]] = set()
 
 
-async def _late_agenda(
+async def _keep_briefed(
     upstream: websockets.ClientConnection,
     reading: asyncio.Task[str],
     build: Callable[[str], str],
+    sent: str,
 ) -> None:
-    """Give the realtime model the agenda read after the session started."""
+    """Give the realtime model what is read ahead whenever it changes: the first
+    read if it came after the session started, then a fresh one every
+    ``prefetch.TTL_SECONDS`` while the session lasts."""
     with contextlib.suppress(Exception):
-        agenda = await reading
-        if agenda:
-            update = {"type": "session.update", "session": {"instructions": build(agenda)}}
-            await upstream.send(json.dumps(update))
+        latest = await reading
+        while upstream.close_code is None:
+            if latest and latest != sent:
+                update = {"type": "session.update", "session": {"instructions": build(latest)}}
+                await upstream.send(json.dumps(update))
+                sent = latest
+            await asyncio.sleep(prefetch.TTL_SECONDS + 5)  # past the cache, so a real read
+            latest = await prefetch.AGENDA.load()
 
 
 async def _fail(browser: WebSocket, message: str) -> None:
