@@ -10,7 +10,11 @@ on Azure Voice Live.
   listed in the sidebar (current, past), named from what was said; resume one
   and Jarvis picks up where you left off. A new session is reminded of the
   last one and of what you worked on recently. A session where nothing was
-  said is dropped.
+  said is dropped. The section shows it in the app's own chat view: Jarvis's
+  lines and yours are named (with the orb's mark), Precursor's answers,
+  canvases, tool calls and approvals are there too, and what is being said or
+  worked on shows above the composer. Typed text goes to Jarvis while a
+  session is live.
 - **Keeps going in the background.** Leave the Jarvis section and the
   conversation goes on: the same orb, small, which you can drag anywhere, shows
   what Jarvis is doing. Its wave follows the voice, an arc turns while Jarvis
@@ -24,9 +28,10 @@ on Azure Voice Live.
   365 through WorkIQ, home automation, web search, GitHub...) and hands any
   request needing live data or an action to Precursor's assistant, which runs
   them in the session's chat; it shows as a card while it works.
-- **Knows your work.** It searches your topics, chats and agents with
-  Precursor IQ (the hits show up as clickable sources) and reads a
-  conversation before talking about it.
+- **Knows your work.** It searches your topics, chats, agents, canvases and
+  live sessions with Precursor IQ, reads a conversation or a meeting's digest
+  before talking about it, puts an existing canvas back on screen instead of
+  redrawing it, and keeps links to what it talks about in the session.
 - **Hands off.** Ask it to dig into something and it starts a topic, chat or
   agent with a proper brief, or sends a follow-up to one that exists; the
   conversation shows up as a link.

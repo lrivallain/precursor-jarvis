@@ -5,10 +5,11 @@
 
 import * as host from "@precursor/host";
 import { registerSection, registerSettingsPage } from "@precursor/host";
-import type { OverlayPlugin } from "@precursor/host";
-import { JarvisIcon } from "./JarvisIcon";
+import { JarvisIcon, JarvisMark } from "./JarvisIcon";
 import { JarvisMain } from "./JarvisMain";
 import { JarvisSidebar } from "./JarvisSidebar";
+import { JarvisStrip, sendToJarvis } from "./JarvisStrip";
+import { HEARD, VOICE } from "./kinds";
 import { JarvisSettingsPage } from "./SettingsPage";
 import { MiniOrb } from "./MiniOrb";
 import { PLUGIN_ID } from "./ids";
@@ -45,8 +46,12 @@ registerSettingsPage({
   Component: JarvisSettingsPage,
 });
 
-// Hosts older than the overlays API have no `registerOverlay`: Jarvis then
-// stops with its section, as before. A namespace import keeps that a runtime
-// check instead of a module link error.
-const registerOverlay = (host as { registerOverlay?: (overlay: OverlayPlugin) => void }).registerOverlay;
-registerOverlay?.({ id: PLUGIN_ID, Component: MiniOrb });
+// Newer than HOST_API_VERSION 2, so read off the namespace and called only if
+// present: a named import of an export an older host lacks would stop the
+// whole bundle from loading. Without them Jarvis stops with its section (no
+// overlay), keeps its own transcript (no ChatView) and its lines read as the
+// assistant's (no message kinds).
+host.registerOverlay?.({ id: PLUGIN_ID, Component: MiniOrb });
+host.registerMessageKind?.(VOICE, { label: "Jarvis", icon: JarvisMark });
+host.registerMessageKind?.(HEARD, { label: "Vous, à Jarvis" });
+host.registerComposerPlugin?.({ id: PLUGIN_ID, Strip: JarvisStrip, onSend: sendToJarvis });

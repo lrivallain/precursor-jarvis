@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 import { Bot, Hand, MessageSquare, Hash, Sparkles } from "lucide-react";
-import { SessionControls } from "./SessionControls";
+import * as precursor from "@precursor/host";
 import type { SectionHost } from "@precursor/host";
+import { SessionControls } from "./SessionControls";
 import { EntryView } from "./Entries";
 import { JarvisOrb } from "./JarvisOrb";
 import { openConversation } from "./open";
@@ -11,19 +12,15 @@ import { useJarvis } from "./useJarvis";
 
 const KIND_ICON = { topic: Hash, chat: MessageSquare, agent: Bot } as const;
 
+/** The host's chat view (#636); an older host has none, and the section keeps its own transcript. */
+const ChatView = precursor.ChatView;
+
 export function JarvisMain({ host }: { host: SectionHost }) {
-  const { status, earlier, phase, error, transcript, viewing, transcriptOf, sessions } = useJarvis();
-  const end = useRef<HTMLDivElement>(null);
+  const { status, phase, error, transcript, viewing, transcriptOf, sessions } = useJarvis();
   const current = viewing !== null && viewing === transcriptOf;
-  const entries = current ? [...earlier, ...transcript.entries] : earlier;
   const past = phase === "idle" && viewing !== null && !current;
   const title = sessions.find((s) => s.public_id === viewing)?.title;
-  const last = transcript.entries.at(-1);
   const tool = transcript.tool ? TOOL_LABEL[transcript.tool] : null;
-
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
-  }, [entries.length, last?.kind === "line" ? last.text : last?.kind, transcript.suggestions.length]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -82,8 +79,36 @@ export function JarvisMain({ host }: { host: SectionHost }) {
           </div>
         )}
       </div>
-      <div className="relative min-h-0 flex-1">
-        <div className="jarvis-fade h-full overflow-y-auto px-6 pb-6 pt-20">
+      {ChatView ? (
+        viewing && (
+          // The session is an ordinary chat: the host's view shows it all (lines,
+          // canvases, tool calls, approvals, links). What isn't stored yet is in
+          // the strip above its composer (JarvisStrip).
+          <div className="flex min-h-0 flex-1 flex-col border-t border-border">
+            <ChatView key={viewing} publicId={viewing} onArchived={() => jarvis.clearView()} />
+          </div>
+        )
+      ) : (
+        <LegacyTranscript host={host} current={current} />
+      )}
+    </div>
+  );
+}
+
+/** The section's own transcript, for a host without `ChatView`. */
+function LegacyTranscript({ host, current }: { host: SectionHost; current: boolean }) {
+  const { earlier, phase, transcript } = useJarvis();
+  const end = useRef<HTMLDivElement>(null);
+  const entries = current ? [...earlier, ...transcript.entries] : earlier;
+  const last = transcript.entries.at(-1);
+
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [entries.length, last?.kind === "line" ? last.text : last?.kind, transcript.suggestions.length]);
+
+  return (
+    <div className="relative min-h-0 flex-1">
+      <div className="jarvis-fade h-full overflow-y-auto px-6 pb-6 pt-20">
         <div className="mx-auto flex max-w-3xl flex-col gap-2">
           {entries.map((entry) => (
             <EntryView key={entry.id} entry={entry} host={host} onAsk={(text) => jarvis.say(text)} />
@@ -104,10 +129,9 @@ export function JarvisMain({ host }: { host: SectionHost }) {
           )}
           <div ref={end} />
         </div>
-        </div>
-        {/* Older lines blur and fade out under the orb instead of hitting a hard edge. */}
-        <div className="jarvis-blur pointer-events-none absolute inset-x-0 top-0 h-28" />
       </div>
+      {/* Older lines blur and fade out under the orb instead of hitting a hard edge. */}
+      <div className="jarvis-blur pointer-events-none absolute inset-x-0 top-0 h-28" />
     </div>
   );
 }

@@ -97,6 +97,46 @@ declare module "@precursor/host" {
   /** Newer than HOST_API_VERSION 2: may be missing, read it off a namespace import. */
   export const registerOverlay: ((overlay: OverlayPlugin) => void) | undefined;
 
+  /** How a message kind's sender is named in the chat view (#637). */
+  export interface MessageKindIconProps {
+    size?: number;
+    className?: string;
+  }
+  export interface MessageKindSender {
+    label: string;
+    icon?: ComponentType<MessageKindIconProps>;
+  }
+  /** Newer than HOST_API_VERSION 2: may be missing. */
+  export const registerMessageKind: ((kind: string, sender: MessageKindSender) => void) | undefined;
+
+  /** A chat in the Chats section's own view, for a plugin section (#636). */
+  export interface ChatViewProps {
+    publicId: string;
+    stats?: boolean;
+    onArchived?: () => void;
+  }
+  /** Newer than HOST_API_VERSION 2: may be missing. */
+  export const ChatView: ComponentType<ChatViewProps> | undefined;
+
+  /** The conversation a composer belongs to (#636). */
+  export interface ComposerConversation {
+    kind: "topic" | "chat";
+    id: number;
+    publicId: string;
+  }
+  export interface ComposerStripProps {
+    conversation: ComposerConversation;
+  }
+  export interface ComposerPlugin {
+    id: string;
+    /** Above every topic's and chat's composer; null where the plugin has nothing. */
+    Strip?: ComponentType<ComposerStripProps>;
+    /** Offered typed text first; true when the plugin took it. */
+    onSend?: (text: string, conversation: ComposerConversation) => boolean | Promise<boolean>;
+  }
+  /** Newer than HOST_API_VERSION 2: may be missing. Returns an unregister function. */
+  export const registerComposerPlugin: ((plugin: ComposerPlugin) => () => void) | undefined;
+
   export interface ConfirmOptions {
     title?: string;
     message: string;

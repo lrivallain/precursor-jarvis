@@ -167,11 +167,12 @@ export function EntryView({
   onAsk,
 }: {
   entry: Entry;
-  host: SectionHost;
+  /** Without a section host (the composer strip), search results are left out. */
+  host?: SectionHost;
   onAsk: (text: string) => void;
 }) {
   if (entry.kind === "visual") return <VisualCard visual={entry} onAsk={onAsk} />;
-  if (entry.kind === "sources") return <SourcesCard sources={entry} host={host} />;
+  if (entry.kind === "sources") return host ? <SourcesCard sources={entry} host={host} /> : null;
   if (entry.kind === "tool") return <ToolCard run={entry} />;
   return <Bubble line={entry} />;
 }
