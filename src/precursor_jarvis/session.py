@@ -153,9 +153,13 @@ def session_config(settings: JarvisSettings, text: str, language: str) -> dict[s
         # Voice Live only listens: the chat's model answers and Jarvis reads it
         # out (chat_voice), so no answer, tools or voice of its own.
         config.update(modalities=["text"], instructions="", tools=[], tool_choice="none")
+        # Server echo cancellation needs audio out, and Voice Live plays nothing here:
+        # the browser's canceller (loopback) and the echo guard do it.
+        config.pop("input_audio_echo_cancellation")
         config["turn_detection"] = {
             **config["turn_detection"],  # type: ignore[dict-item]
             "create_response": False,
             "interrupt_response": False,
+            "auto_truncate": False,
         }
     return config
