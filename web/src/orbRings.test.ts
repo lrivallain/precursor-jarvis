@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MOTION, blend, fade, workArc } from "./orbRings";
+import { MOTION, blend, fade, motionFor, workArc } from "./orbRings";
 
 describe("orb motion", () => {
   it("is calm when idle and reacts to the voice when engaged", () => {
@@ -18,6 +18,15 @@ describe("orb motion", () => {
     expect(fade(MOTION.paused)).toBeCloseTo(1);
     expect(fade(MOTION.listening)).toBe(0);
     expect(fade(MOTION.speaking)).toBe(0);
+  });
+
+  it("shows the work arc while a tool runs, and keeps reacting to the voice", () => {
+    const working = motionFor("listening", true);
+    expect(workArc(working)).toBe(1);
+    expect(working.react).toBe(MOTION.listening.react);
+    expect(workArc(motionFor("speaking", true))).toBe(1);
+    expect(motionFor("listening", false)).toEqual(MOTION.listening);
+    expect(motionFor("paused", true)).toEqual(MOTION.paused);
   });
 
   it("shows the work arc while Jarvis thinks or connects, not while it talks or listens", () => {

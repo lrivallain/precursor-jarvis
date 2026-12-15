@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Pause, Play, VolumeX, type LucideIcon } from "lucide-react";
-import { MOTION, blend, drawOrb, type Motion } from "./orbRings";
+import { blend, drawOrb, motionFor, type Motion } from "./orbRings";
 import { jarvis, type Phase } from "./jarvisStore";
 
 export const PHASE_LABEL: Record<Phase, string> = {
@@ -42,10 +42,15 @@ function levelFor(phase: Phase, levels: { mic: number; out: number }): number {
   return 0;
 }
 
-function useOrbCanvas(phase: Phase, levels: () => { mic: number; out: number }, size: number) {
+/** What the orb says in its middle: a tool at work reads as work, not listening. */
+export function orbLabel(phase: Phase, working: boolean): string {
+  return working && (phase === "listening" || phase === "thinking") ? "Au travail…" : PHASE_LABEL[phase];
+}
+
+function useOrbCanvas(phase: Phase, working: boolean, levels: () => { mic: number; out: number }, size: number) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const phaseRef = useRef(phase);
-  phaseRef.current = phase;
+  const state = useRef({ phase, working });
+  state.current = { phase, working };
 
   useEffect(() => {
     const el = canvas.current;
@@ -54,7 +59,7 @@ function useOrbCanvas(phase: Phase, levels: () => { mic: number; out: number }, 
     const dpr = window.devicePixelRatio || 1;
     el.width = el.height = Math.round(size * dpr);
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let motion: Motion = MOTION[phaseRef.current];
+    let motion: Motion = motionFor(state.current.phase, state.current.working);
     let level = 0;
     let t = 0;
     let last = performance.now();
@@ -65,8 +70,9 @@ function useOrbCanvas(phase: Phase, levels: () => { mic: number; out: number }, 
       last = now;
       if (el.offsetParent === null) return; // a hidden tab: nothing to draw
       t += calm ? dt * 0.25 : dt;
-      motion = blend(motion, MOTION[phaseRef.current], Math.min(1, dt * 3));
-      level += (levelFor(phaseRef.current, levels()) - level) * Math.min(1, dt * 12);
+      const { phase, working } = state.current;
+      motion = blend(motion, motionFor(phase, working), Math.min(1, dt * 3));
+      level += (levelFor(phase, levels()) - level) * Math.min(1, dt * 12);
       drawOrb(g, el.width, t, motion, calm ? 0 : level, document.documentElement.classList.contains("dark"));
     };
     frame = requestAnimationFrame(tick);
@@ -83,6 +89,7 @@ function useOrbCanvas(phase: Phase, levels: () => { mic: number; out: number }, 
  */
 export function JarvisOrb({
   phase,
+  working = false,
   levels,
   onClick,
   size = 192,
@@ -91,6 +98,8 @@ export function JarvisOrb({
   ignoreClick,
 }: {
   phase: Phase;
+  /** A tool is running for Jarvis (Precursor at work), whatever the phase. */
+  working?: boolean;
   levels: () => { mic: number; out: number };
   onClick: () => void;
   /** CSS pixels; the drawing scales to it. */
@@ -101,7 +110,7 @@ export function JarvisOrb({
   /** True when a click is the end of a drag, to be ignored. */
   ignoreClick?: () => boolean;
 }) {
-  const canvas = useOrbCanvas(phase, levels, size);
+  const canvas = useOrbCanvas(phase, working, levels, size);
   const action = centerAction(phase);
   const button = Math.round(Math.min(size * 0.5, 60));
   const clicked = (run: () => void) => () => {
@@ -124,7 +133,7 @@ export function JarvisOrb({
               action ? "group-hover/orb:opacity-0" : ""
             }`}
           >
-            {PHASE_LABEL[phase]}
+            {orbLabel(phase, working)}
           </span>
         )}
       </button>

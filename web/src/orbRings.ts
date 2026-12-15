@@ -33,6 +33,17 @@ export const MOTION: Record<Phase, Motion> = {
   paused: { wobble: 0.3, spin: 0.02, alpha: 0.45, react: 0, glow: 0.1 },
 };
 
+/**
+ * The motion to aim for. While a tool runs Jarvis is back to listening (or
+ * even talking) but Precursor is still at work: the wave keeps reacting to the
+ * voice, and turns and glows like thinking, so the work arc shows.
+ */
+export function motionFor(phase: Phase, working: boolean): Motion {
+  const base = MOTION[phase];
+  if (!working || phase === "paused" || phase === "idle") return base;
+  return { ...base, spin: Math.max(base.spin, MOTION.thinking.spin), glow: Math.max(base.glow, MOTION.thinking.glow) };
+}
+
 /** Blend two motions, so a phase change eases in instead of jumping. */
 export function blend(a: Motion, b: Motion, t: number): Motion {
   const out = { ...a };

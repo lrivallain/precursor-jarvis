@@ -32,6 +32,7 @@ export function MiniOrb({ host }: { host: OverlayHost }) {
     >
       <JarvisOrb
         phase={phase}
+        working={tool !== null}
         levels={jarvis.levels}
         size={SIZE}
         label={false}
