@@ -1,0 +1,30 @@
+"""Shapes of the Jarvis endpoints."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel
+
+
+class ConversationOut(BaseModel):
+    kind: Literal["topic", "chat", "agent"]
+    id: int
+    public_id: str
+    title: str
+    url: str
+
+
+class JarvisStatus(BaseModel):
+    #: Whether a Voice Live session can be opened (Azure Speech is set up).
+    ready: bool
+    #: Why not, in words for the user.
+    problem: str | None = None
+    chat: ConversationOut
+    model: str
+    voice: str
+
+
+class HistoryLine(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str

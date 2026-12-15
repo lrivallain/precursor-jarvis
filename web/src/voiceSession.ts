@@ -1,0 +1,125 @@
+/**
+ * One live conversation with Jarvis: microphone in, Voice Live out.
+ *
+ * The microphone goes to the plugin's WebSocket as PCM16 frames; audio deltas
+ * are scheduled back to back the moment they arrive (the service's echo
+ * cancellation assumes immediate playback), and cut at once when the user
+ * starts talking (barge-in; the service truncates its own side).
+ */
+
+import { CAPTURE_WORKLET, SAMPLE_RATE, fromBase64, pcm16ToFloat, toBase64 } from "./pcm";
+
+export type VoiceEvent = { type: string; [key: string]: unknown };
+
+export interface VoiceSessionHandlers {
+  onEvent: (event: VoiceEvent) => void;
+  /** Whether Jarvis's audio is playing, as it starts and drains. */
+  onSpeaking: (speaking: boolean) => void;
+  onClosed: () => void;
+}
+
+function liveUrl(): string {
+  const scheme = location.protocol === "https:" ? "wss" : "ws";
+  return `${scheme}://${location.host}/api/jarvis/live`;
+}
+
+export class VoiceSession {
+  private ws: WebSocket | null = null;
+  private ctx: AudioContext | null = null;
+  private mic: MediaStream | null = null;
+  private node: AudioWorkletNode | null = null;
+  private playHead = 0;
+  private sources = new Set<AudioBufferSourceNode>();
+
+  constructor(private readonly handlers: VoiceSessionHandlers) {}
+
+  async start(): Promise<void> {
+    const ctx = new AudioContext({ sampleRate: SAMPLE_RATE });
+    this.ctx = ctx;
+    const worklet = URL.createObjectURL(new Blob([CAPTURE_WORKLET], { type: "text/javascript" }));
+    await ctx.audioWorklet.addModule(worklet);
+    URL.revokeObjectURL(worklet);
+    this.mic = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true },
+    });
+    this.node = new AudioWorkletNode(ctx, "jarvis-pcm");
+    ctx.createMediaStreamSource(this.mic).connect(this.node);
+
+    const ws = new WebSocket(liveUrl());
+    this.ws = ws;
+    ws.onmessage = (m) => this.receive(JSON.parse(String(m.data)) as VoiceEvent);
+    ws.onclose = () => {
+      if (this.ws === ws) this.stop();
+    };
+    this.node.port.onmessage = (e: MessageEvent<ArrayBuffer>) => {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "input_audio_buffer.append", audio: toBase64(e.data) }));
+      }
+    };
+  }
+
+  stop(): void {
+    const ws = this.ws;
+    this.ws = null;
+    ws?.close();
+    this.silence();
+    this.node?.disconnect();
+    this.mic?.getTracks().forEach((t) => t.stop());
+    void this.ctx?.close();
+    this.node = null;
+    this.mic = null;
+    this.ctx = null;
+    this.handlers.onClosed();
+  }
+
+  /** Cut Jarvis off (the user's "stop" button, or barge-in). */
+  interrupt(): void {
+    this.silence();
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify({ type: "response.cancel" }));
+    }
+  }
+
+  private receive(event: VoiceEvent): void {
+    if (event.type === "input_audio_buffer.speech_started") this.silence();
+    if (event.type === "response.audio.delta" && typeof event.delta === "string") {
+      this.play(event.delta);
+    }
+    this.handlers.onEvent(event);
+  }
+
+  private play(delta: string): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const samples = pcm16ToFloat(fromBase64(delta));
+    if (samples.length === 0) return;
+    const buffer = ctx.createBuffer(1, samples.length, SAMPLE_RATE);
+    buffer.copyToChannel(samples, 0);
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(ctx.destination);
+    this.playHead = Math.max(this.playHead, ctx.currentTime);
+    src.start(this.playHead);
+    this.playHead += buffer.duration;
+    this.sources.add(src);
+    this.handlers.onSpeaking(true);
+    src.onended = () => {
+      this.sources.delete(src);
+      if (this.sources.size === 0) this.handlers.onSpeaking(false);
+    };
+  }
+
+  private silence(): void {
+    for (const src of this.sources) {
+      try {
+        src.stop();
+      } catch {
+        // already stopped
+      }
+    }
+    const wasSpeaking = this.sources.size > 0;
+    this.sources.clear();
+    this.playHead = 0;
+    if (wasSpeaking) this.handlers.onSpeaking(false);
+  }
+}

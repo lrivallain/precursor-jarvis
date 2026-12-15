@@ -1,0 +1,90 @@
+/**
+ * Ambient types for `@precursor/host`, narrowed to what this plugin imports.
+ * Mirrors the host's `frontend/src/host/runtime.ts` at HOST_API_VERSION 2; if a
+ * signature here disagrees with the host, the host is right.
+ */
+declare module "@precursor/host" {
+  import type { ComponentType, ReactNode } from "react";
+
+  export const HOST_API_VERSION: number;
+
+  export interface Settings {
+    azure_speech_endpoint?: string | null;
+  }
+
+  export interface SectionColor {
+    icon: string;
+    activeCard: string;
+    hoverCard: string;
+    primaryBtn: string;
+    accentText: string;
+    activeTab: string;
+    hoverTab: string;
+  }
+
+  export interface SectionIconProps {
+    size?: number;
+    className?: string;
+  }
+
+  export interface SectionHost {
+    segments: string[];
+    hash: string;
+    navigate: (segments: string[], hash?: string, opts?: { push?: boolean }) => void;
+    openTopic: (topicId: number) => void;
+    /** Newer than HOST_API_VERSION 2: call as `host.openChat?.(…)`. */
+    openChat?: (chatId: number) => void;
+    /** Newer than HOST_API_VERSION 2: call as `host.openAgent?.(…)`. */
+    openAgent?: (agentId: number) => void;
+    openSettings: (pluginPageId?: string) => void;
+    setPageTitle?: (title: string | null) => void;
+    settings: Settings | null;
+  }
+
+  export interface SectionPlugin {
+    id: string;
+    label: string;
+    icon: ComponentType<SectionIconProps>;
+    description: string;
+    openLabel: string;
+    keywords?: string;
+    newLabel?: string;
+    onNew?: (host: SectionHost) => void;
+    colors: SectionColor;
+    accent: { light: string; dark: string };
+    Provider?: ComponentType<{ host: SectionHost; children: ReactNode }>;
+    Sidebar: ComponentType<{ host: SectionHost }>;
+    Main: ComponentType<{ host: SectionHost }>;
+    Title?: ComponentType<{ host: SectionHost }>;
+  }
+
+  export function registerSection(section: SectionPlugin): void;
+
+  export interface SettingsPagePlugin {
+    id: string;
+    label: string;
+    icon: ComponentType<SectionIconProps>;
+    Component: ComponentType<Record<string, never>>;
+  }
+
+  export function registerSettingsPage(page: SettingsPagePlugin): void;
+
+  export interface PluginSettingsState<T> {
+    value: T | null;
+    setValue: (next: T) => void;
+    save: () => Promise<void>;
+    saving: boolean;
+    error: string | null;
+    dirty: boolean;
+  }
+
+  export function usePluginSettings<T extends Record<string, unknown>>(
+    pluginId: string,
+    defaults: T,
+  ): PluginSettingsState<T>;
+
+  export function request<T>(path: string, init?: RequestInit): Promise<T>;
+  export function apiErrorMessage(e: unknown, fallback?: string): string;
+
+  export function Markdown(props: { children: string; className?: string }): ReactNode;
+}

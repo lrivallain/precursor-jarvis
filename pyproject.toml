@@ -1,0 +1,86 @@
+[build-system]
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
+
+[project]
+name = "precursor-jarvis"
+dynamic = ["version"]
+description = "Jarvis: a spoken assistant for Precursor, on Azure Voice Live."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.12"
+authors = [{ name = "Precursor contributors" }]
+keywords = ["precursor", "plugin", "voice", "assistant", "azure", "voice-live"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Framework :: FastAPI",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
+# The host is a peer, not a dependency (see precursor-kanban for the reasoning).
+# These are the libraries the plugin builds objects from itself; the host ships
+# them too. `websockets` opens the upstream Voice Live session.
+dependencies = ["fastapi>=0.138", "pydantic>=2.13", "websockets>=13"]
+
+[project.entry-points."precursor.plugins"]
+jarvis = "precursor_jarvis.plugin:register"
+
+[dependency-groups]
+dev = [
+    "precursor-ai",
+    "ruff>=0.15",
+    "mypy>=2.1",
+    "pytest>=9.1",
+    "pytest-asyncio>=1.4",
+    "httpx>=0.28",
+]
+
+# Needs `precursor.plugin_api`'s conversation and Speech helpers, which are on the
+# host's main branch only (not yet released).
+[tool.uv.sources]
+precursor-ai = { git = "https://github.com/lrivallain/precursor", branch = "main" }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/precursor_jarvis"]
+
+# The built frontend is gitignored, so it must be declared to ride along.
+[tool.hatch.build]
+artifacts = ["src/precursor_jarvis/web/**"]
+
+[tool.hatch.build.targets.sdist]
+exclude = ["web/node_modules", "web/dist", "bench"]
+
+[tool.hatch.version]
+source = "vcs"
+
+[tool.hatch.version.raw-options]
+version_scheme = "guess-next-dev"
+local_scheme = "node-and-date"
+fallback_version = "0.0.0"
+
+[tool.hatch.build.hooks.vcs]
+version-file = "src/precursor_jarvis/_version.py"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["bench"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = ["E501", "B008"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["precursor", "precursor_jarvis"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+exclude = ["web/", "bench/"]
+follow_untyped_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

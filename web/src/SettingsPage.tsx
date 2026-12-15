@@ -1,0 +1,96 @@
+import type { ReactNode } from "react";
+import { usePluginSettings } from "@precursor/host";
+import { PLUGIN_ID } from "./ids";
+
+interface JarvisSettings extends Record<string, unknown> {
+  model: string;
+  voice: string;
+  language: string;
+  silence_ms: number;
+  extra_instructions: string;
+}
+
+const DEFAULTS: JarvisSettings = {
+  model: "gpt-realtime",
+  voice: "fr-FR-Vivienne:DragonHDLatestNeural",
+  language: "",
+  silence_ms: 500,
+  extra_instructions: "",
+};
+
+const MODELS = [
+  "gpt-realtime",
+  "gpt-realtime-mini",
+  "microsoft-realtime-flash-1",
+  "azure-realtime",
+  "gpt-4.1-mini",
+];
+
+const input = "w-full rounded-md border border-border bg-bg px-3 py-2 text-sm text-text";
+
+function Field({ label, hint, children }: { label: string; hint: string; children: ReactNode }) {
+  return (
+    <label className="flex flex-col gap-1">
+      <span className="text-sm font-medium text-text">{label}</span>
+      {children}
+      <span className="text-xs text-muted">{hint}</span>
+    </label>
+  );
+}
+
+export function JarvisSettingsPage() {
+  const { value, setValue, save, saving, error, dirty } = usePluginSettings<JarvisSettings>(PLUGIN_ID, DEFAULTS);
+  if (!value) return <p className="text-sm text-muted">Chargement…</p>;
+  const set = (patch: Partial<JarvisSettings>) => setValue({ ...value, ...patch });
+  return (
+    <div className="flex max-w-xl flex-col gap-5">
+      <p className="text-sm text-muted">
+        Jarvis parle à travers Azure Voice Live, sur la ressource Azure Speech configurée dans les réglages
+        Speech (clé ou connexion Azure CLI).
+      </p>
+      <Field label="Modèle" hint="gpt-realtime : le plus naturel. flash-1 et mini : plus rapides et moins chers.">
+        <input className={input} list="jarvis-models" value={value.model} onChange={(e) => set({ model: e.target.value })} />
+        <datalist id="jarvis-models">
+          {MODELS.map((m) => (
+            <option key={m} value={m} />
+          ))}
+        </datalist>
+      </Field>
+      <Field label="Voix" hint="Une voix Azure (fr-FR-Remy:DragonHDLatestNeural…) ou une voix native du modèle.">
+        <input className={input} value={value.voice} onChange={(e) => set({ voice: e.target.value })} />
+      </Field>
+      <Field label="Langue" hint="Vide : la langue de dictée des réglages Speech.">
+        <input className={input} placeholder="fr-FR" value={value.language} onChange={(e) => set({ language: e.target.value })} />
+      </Field>
+      <Field label="Silence de fin de tour (ms)" hint="Plus court répond plus vite ; plus long coupe moins.">
+        <input
+          className={input}
+          type="number"
+          min={200}
+          max={2000}
+          step={50}
+          value={value.silence_ms}
+          onChange={(e) => set({ silence_ms: Number(e.target.value) })}
+        />
+      </Field>
+      <Field label="Consignes supplémentaires" hint="Ajoutées aux instructions de Jarvis (ton, tutoiement…).">
+        <textarea
+          className={`${input} min-h-24`}
+          value={value.extra_instructions}
+          onChange={(e) => set({ extra_instructions: e.target.value })}
+        />
+      </Field>
+      {error && <p className="text-sm text-red-500">{error}</p>}
+      <div>
+        <button
+          type="button"
+          disabled={!dirty || saving}
+          onClick={() => void save()}
+          className="rounded-md border border-violet-500/40 bg-violet-500/15 px-4 py-2 text-sm text-text disabled:opacity-50"
+        >
+          {saving ? "Enregistrement…" : "Enregistrer"}
+        </button>
+      </div>
+    </div>
+  );
+}
