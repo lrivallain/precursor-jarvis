@@ -232,6 +232,8 @@ export class JarvisStore {
       void this.reloadSessions();
     }
     if (ev.type === "jarvis.echo" && ev.cancelled) voice.hush();
+    // The chat engine stopped reading out (the user spoke, or said "stop").
+    if (ev.type === "jarvis.hush") voice.hush();
     if (ev.type === "jarvis.paused" && ev.paused) voice.hush();
     if (ev.type === "jarvis.command") this.onCommand(voice, String(ev.name));
     this.set({ phase: nextPhase(this.state.phase, ev) });

@@ -6,7 +6,6 @@ import contextlib
 import json
 import logging
 from dataclasses import asdict
-from typing import Any
 
 import websockets
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
@@ -28,6 +27,7 @@ from precursor.plugin_api import (
     tool_servers,
 )
 from precursor_jarvis import sessions
+from precursor_jarvis.chat_voice import ChatVoiceRelay
 from precursor_jarvis.config import PLUGIN_ID, load_settings
 from precursor_jarvis.relay import Relay, voice_live_url
 from precursor_jarvis.schemas import (
@@ -126,7 +126,7 @@ async def history(
 
 async def _open_session(
     browser: WebSocket, resume: str | None
-) -> tuple[websockets.ClientConnection, ConversationRef, dict[str, Any]] | None:
+) -> tuple[websockets.ClientConnection, ConversationRef, Relay] | None:
     """Connect to Voice Live and configure the session; tell the page and return None on failure."""
     async with SessionLocal() as session:
         settings = await load_settings(session)
@@ -155,9 +155,26 @@ async def _open_session(
     text = instructions(settings, recent, lines, servers, resumed=resumed)
     config = session_config(settings, text, language)
     await upstream.send(json.dumps({"type": "session.update", "session": config}))
-    ready = {"type": "jarvis.ready", "chat": asdict(chat), "resumed": resumed}
+    ready = {
+        "type": "jarvis.ready",
+        "chat": asdict(chat),
+        "resumed": resumed,
+        "engine": settings.engine,
+    }
     await browser.send_text(json.dumps(ready))
-    return upstream, chat, config["turn_detection"]
+    if settings.engine == "chat":
+        relay: Relay = ChatVoiceRelay(
+            browser,
+            upstream,
+            chat,
+            config["turn_detection"],
+            auth=auth,
+            voice=settings.voice,
+            language=language,
+        )
+    else:
+        relay = Relay(browser, upstream, chat, config["turn_detection"])
+    return upstream, chat, relay
 
 
 async def _fail(browser: WebSocket, message: str) -> None:
@@ -172,9 +189,9 @@ async def live(browser: WebSocket, session: str | None = None) -> None:
     opened = await _open_session(browser, session)
     if opened is None:
         return
-    upstream, chat, turn_detection = opened
+    upstream, chat, relay = opened
     try:
-        await Relay(browser, upstream, chat, turn_detection).run()
+        await relay.run()
     except WebSocketDisconnect:
         pass
     finally:

@@ -128,7 +128,7 @@ def voice(name: str) -> dict[str, Any]:
 
 def session_config(settings: JarvisSettings, text: str, language: str) -> dict[str, Any]:
     languages = sorted({language.split("-")[0].lower(), "en"}) if language else ["fr", "en"]
-    return {
+    config = {
         "modalities": ["text", "audio"],
         "instructions": text,
         "voice": voice(settings.voice),
@@ -149,3 +149,13 @@ def session_config(settings: JarvisSettings, text: str, language: str) -> dict[s
         "tools": TOOLS,
         "tool_choice": "auto",
     }
+    if settings.engine == "chat":
+        # Voice Live only listens: the chat's model answers and Jarvis reads it
+        # out (chat_voice), so no answer, tools or voice of its own.
+        config.update(modalities=["text"], instructions="", tools=[], tool_choice="none")
+        config["turn_detection"] = {
+            **config["turn_detection"],  # type: ignore[dict-item]
+            "create_response": False,
+            "interrupt_response": False,
+        }
+    return config

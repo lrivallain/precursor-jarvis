@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,6 +31,9 @@ class JarvisSettings(BaseModel):
     silence_ms: int = Field(default=500, ge=200, le=2000)
     #: Appended to Jarvis's own instructions.
     extra_instructions: str = ""
+    #: Who answers: Voice Live's realtime model (fast, delegates to Precursor for
+    #: tools), or the session chat's own model, read out by Jarvis (PROTOTYPE).
+    engine: Literal["realtime", "chat"] = "realtime"
 
 
 async def load_settings(session: AsyncSession) -> JarvisSettings:

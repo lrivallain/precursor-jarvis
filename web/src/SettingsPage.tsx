@@ -8,6 +8,7 @@ interface JarvisSettings extends Record<string, unknown> {
   language: string;
   silence_ms: number;
   extra_instructions: string;
+  engine: "realtime" | "chat";
 }
 
 const DEFAULTS: JarvisSettings = {
@@ -16,6 +17,7 @@ const DEFAULTS: JarvisSettings = {
   language: "",
   silence_ms: 500,
   extra_instructions: "",
+  engine: "realtime",
 };
 
 const MODELS = [
@@ -48,6 +50,15 @@ export function JarvisSettingsPage() {
         Jarvis parle à travers Azure Voice Live, sur la ressource Azure Speech configurée dans les réglages
         Speech (clé ou connexion Azure CLI).
       </p>
+      <Field
+        label="Qui répond"
+        hint="Temps réel : le modèle vocal répond vite et délègue à Precursor ce qui demande des outils. Modèle du chat (prototype) : Jarvis transcrit, le modèle de la session répond avec tous ses outils, Jarvis lit la réponse."
+      >
+        <select className={input} value={value.engine} onChange={(e) => set({ engine: e.target.value as JarvisSettings["engine"] })}>
+          <option value="realtime">Modèle vocal temps réel</option>
+          <option value="chat">Modèle du chat (prototype)</option>
+        </select>
+      </Field>
       <Field label="Modèle" hint="gpt-realtime : le plus naturel. flash-1 et mini : plus rapides et moins chers.">
         <input className={input} list="jarvis-models" value={value.model} onChange={(e) => set({ model: e.target.value })} />
         <datalist id="jarvis-models">

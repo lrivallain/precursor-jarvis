@@ -1,0 +1,237 @@
+"""PROTOTYPE engine: Jarvis is only the voice of a chat.
+
+Voice Live listens (noise suppression, semantic end of turn, transcription)
+but never answers. Each thing the user says starts an ordinary turn of the
+chat, with the chat's own model, tools and approvals; its text is read out
+sentence by sentence as the model writes it (``tts``). The rest of the relay
+(echo guard, voice commands, pause) is the realtime engine's.
+
+It reaches into the app for the turn's text as it streams (``turn.TEXT_LISTENER``,
+a local, unmerged hook): a real version needs that in ``plugin_api``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import contextlib
+import json
+import logging
+import time
+import uuid
+from dataclasses import dataclass, field
+from typing import Any
+
+import httpx
+
+from precursor.backend.services import turn, turn_lifecycle
+from precursor.plugin_api import ConversationRef, SpeechServiceAuth
+from precursor_jarvis.commands import detect
+from precursor_jarvis.kinds import HEARD
+from precursor_jarvis.relay import LISTENING, PLAYBACK, SAY, Browser, Relay, Upstream
+from precursor_jarvis.tts import Sentences, synthesize
+
+logger = logging.getLogger(__name__)
+
+#: What the model is told about this turn (not stored: the chat keeps the user's words).
+VOICE_HINT = (
+    "\n\n(Message dicté à la voix ; ta réponse sera lue à voix haute. Réponds "
+    "brièvement, en phrases simples, sans tableau ni liste longue ; mets le détail "
+    "dans un canvas si besoin.)"
+)
+
+
+@dataclass
+class _Clock:
+    """When each step of one answer happened (time.perf_counter), for the latency log."""
+
+    spoken: float | None = None
+    heard: float | None = None
+    started: float = field(default_factory=time.perf_counter)
+    first_text: float | None = None
+    first_sentence: float | None = None
+    first_audio: float | None = None
+
+    def report(self) -> str:
+        base = self.spoken or self.heard or self.started
+
+        def at(t: float | None) -> str:
+            return f"{t - base:.2f}s" if t is not None else "-"
+
+        return (
+            f"transcribed {at(self.heard)}, turn {at(self.started)}, first text {at(self.first_text)}, "
+            f"first sentence {at(self.first_sentence)}, first audio {at(self.first_audio)}"
+        )
+
+
+class Speaker:
+    """Runs the chat's turns and reads them out, one answer at a time."""
+
+    def __init__(self, relay: ChatVoiceRelay, auth: SpeechServiceAuth, voice: str, language: str):
+        self.relay = relay
+        self.auth = auth
+        self.voice = voice
+        self.language = language
+        self.client = httpx.AsyncClient(timeout=30)
+        self._turn: asyncio.Task[None] | None = None
+
+    @property
+    def busy(self) -> bool:
+        return self._turn is not None and not self._turn.done()
+
+    async def answer(self, text: str, clock: _Clock) -> None:
+        await self.interrupt()
+        self._turn = asyncio.create_task(self._answer(text, clock))
+
+    async def interrupt(self) -> None:
+        """Stop reading out, and the chat's turn if it still runs."""
+        task, self._turn = self._turn, None
+        if task is None or task.done():
+            return
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError, Exception):
+            await task
+        await turn_lifecycle.cancel_running_turns("chat", self.relay.chat.id)
+        await self.relay.tell({"type": "jarvis.hush"})
+
+    async def close(self) -> None:
+        await self.interrupt()
+        await self.client.aclose()
+
+    async def _answer(self, text: str, clock: _Clock) -> None:
+        clock.started = time.perf_counter()
+        rid, item_id = f"cv-{uuid.uuid4().hex[:12]}", f"cv-item-{uuid.uuid4().hex[:12]}"
+        tell = self.relay.tell
+        await tell({"type": "response.created", "response": {"id": rid}})
+        sentences: asyncio.Queue[str | None] = asyncio.Queue()
+        cut = Sentences()
+
+        async def on_text(delta: str) -> None:
+            clock.first_text = clock.first_text or time.perf_counter()
+            await tell(
+                {"type": "response.audio_transcript.delta", "item_id": item_id, "delta": delta}
+            )
+            for sentence in cut.feed(delta):
+                clock.first_sentence = clock.first_sentence or time.perf_counter()
+                sentences.put_nowait(sentence)
+
+        speaking = asyncio.create_task(self._speak(sentences, rid, clock))
+        token = turn.TEXT_LISTENER.set(on_text)
+        reply = ""
+        try:
+            result = await turn.run_chat_turn(
+                self.relay.chat.id, text, llm_prompt=text + VOICE_HINT, message_kind=HEARD
+            )
+            reply = result.reply or ""
+            if result.awaiting_approval:
+                sentences.put_nowait("Une action attend ton approbation dans la conversation.")
+        except Exception as exc:  # TurnBusy, TurnStopped, a provider error
+            logger.warning("Jarvis chat voice: the turn failed: %s", exc)
+            sentences.put_nowait("Je n'ai pas pu répondre, désolé.")
+        finally:
+            turn.TEXT_LISTENER.reset(token)
+            for sentence in cut.flush():
+                sentences.put_nowait(sentence)
+            sentences.put_nowait(None)
+        try:
+            await speaking
+        finally:
+            await tell(
+                {"type": "response.audio_transcript.done", "item_id": item_id, "transcript": reply}
+            )
+            await tell({"type": "response.done", "response": {"id": rid, "output": []}})
+            logger.info("Jarvis chat voice latency: %s", clock.report())
+
+    async def _speak(self, sentences: asyncio.Queue[str | None], rid: str, clock: _Clock) -> None:
+        while (sentence := await sentences.get()) is not None:
+            self.relay.echo.heard(sentence + " ")
+            try:
+                async for chunk in synthesize(
+                    self.client, self.auth, sentence, self.voice, self.language
+                ):
+                    clock.first_audio = clock.first_audio or time.perf_counter()
+                    delta = base64.b64encode(chunk).decode()
+                    await self.relay.tell(
+                        {"type": "response.audio.delta", "response_id": rid, "delta": delta}
+                    )
+            except httpx.HTTPError as exc:
+                logger.warning("Jarvis chat voice: synthesis failed: %s", exc)
+
+
+class ChatVoiceRelay(Relay):
+    """The realtime relay, with the chat's model answering instead of Voice Live's."""
+
+    def __init__(
+        self,
+        browser: Browser,
+        upstream: Upstream,
+        chat: ConversationRef,
+        turn_detection: dict[str, Any] | None,
+        *,
+        auth: SpeechServiceAuth,
+        voice: str,
+        language: str,
+    ) -> None:
+        super().__init__(browser, upstream, chat, turn_detection)
+        self.speaker = Speaker(self, auth, voice, language)
+        self._spoken_at: float | None = None
+
+    async def tell(self, event: dict[str, Any]) -> None:
+        await self._tell(event)
+
+    async def run(self) -> None:
+        try:
+            await super().run()
+        finally:
+            await self.speaker.close()
+
+    async def _up(self) -> None:
+        while True:
+            raw = await self.browser.receive_text()
+            try:
+                event = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            kind = event.get("type")
+            if kind in ("input_audio_buffer.append", "input_audio_buffer.clear"):
+                await self.upstream.send(raw)
+            elif kind == "response.cancel":
+                await self.speaker.interrupt()
+            elif kind == SAY:
+                await self.say(str(event.get("text") or ""))
+            elif kind == PLAYBACK:
+                self.echo.playback(bool(event.get("playing")))
+            elif kind == LISTENING:
+                await self._set_paused(not event.get("on"))
+
+    async def handle(self, event: dict[str, Any]) -> None:
+        kind = event.get("type")
+        if kind == "input_audio_buffer.speech_started":
+            self.echo.speech_started(str(event.get("item_id")), responding=self.speaker.busy)
+            return
+        if kind == "input_audio_buffer.speech_stopped":
+            self._spoken_at = time.perf_counter()
+        await super().handle(event)
+
+    async def _transcribed(self, item_id: str, transcript: str) -> None:
+        self._awaiting.discard(item_id)
+        command = detect(transcript)
+        if self.echo.is_echo(item_id, transcript, command=command is not None):
+            await self._drop_turn(item_id, "echo")
+        elif command is not None:
+            await self._drop_turn(item_id, "command")
+            if command == "stop":
+                await self.speaker.interrupt()
+            await self._command(command)
+        elif self.paused:
+            await self._drop_turn(item_id, "paused")
+        elif transcript.strip():
+            clock = _Clock(spoken=self._spoken_at, heard=time.perf_counter())
+            await self.speaker.answer(transcript.strip(), clock)
+        # Voice Live keeps no history here: the chat is the conversation.
+        await self._delete([item_id])
+
+    async def say(self, text: str) -> None:
+        """Typed text, a suggestion or a canvas's ask: a turn of the chat, read out."""
+        if text.strip():
+            await self.speaker.answer(text.strip(), _Clock())
