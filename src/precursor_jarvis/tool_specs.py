@@ -42,9 +42,36 @@ TOOLS: list[dict[str, Any]] = [
     ),
     _fn(
         "open_conversation",
-        "Put a link to a topic, chat or agent at the top of the user's screen.",
-        {"conversation": _CONVERSATION},
+        "Keep a link in this session to something in Precursor (a topic, chat, agent, live session, canvas or message) and show it on screen, for the user to open now or later. Use it whenever you talk about something the user may want to go back to.",
+        {
+            "conversation": {
+                "type": "string",
+                "description": "Its link or id, as search_precursor, recent_conversations or another tool gave it.",
+            }
+        },
         ["conversation"],
+    ),
+    _fn(
+        "show_canvas",
+        "Show an EXISTING canvas (a chart, table, page made earlier in any topic or chat) on screen and add it to this session. Prefer it to show_visual when the user asks for something that was already made.",
+        {
+            "canvas": {
+                "type": "string",
+                "description": "Its link, or a few words to find it by (title, what it shows).",
+            }
+        },
+        ["canvas"],
+    ),
+    _fn(
+        "read_live_session",
+        "Read a live session (a meeting the user transcribed in Precursor): its summary, notes, insights and last exchanges, to answer about it.",
+        {
+            "live": {
+                "type": "string",
+                "description": "Its link or slug, from search_precursor (results of kind live).",
+            }
+        },
+        ["live"],
     ),
     _fn(
         "ask_precursor",

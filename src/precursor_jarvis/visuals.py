@@ -21,6 +21,7 @@ from precursor.plugin_api import (
     generate_text,
     write_html_canvas,
 )
+from precursor_jarvis.kinds import VOICE
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +69,9 @@ async def draw(chat: ConversationRef, visual_id: str, title: str, brief: str, te
             if "<" not in html:
                 raise ValueError("the model returned no HTML")
             canvas = await write_html_canvas(session, chat.public_id, title, html)
-            await append_chat_message(session, chat.id, "assistant", f"{title}\n\n{canvas.embed}")
+            await append_chat_message(
+                session, chat.id, "assistant", f"{title}\n\n{canvas.embed}", kind=VOICE
+            )
     except Exception as exc:
         logger.warning("Jarvis visual %r failed: %s", title, exc)
         await tell({"type": "jarvis.visual", "id": visual_id, "status": "failed", "title": title})

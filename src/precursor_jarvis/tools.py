@@ -16,13 +16,13 @@ from precursor.plugin_api import (
     PluginConversationError,
     SessionLocal,
     ask_assistant,
-    find_conversation,
     read_conversation,
     recent_conversations,
     search_hits,
     send_to_conversation,
     start_conversation,
 )
+from precursor_jarvis.reference_tools import open_reference, read_live, show_canvas
 from precursor_jarvis.tool_specs import TOOLS
 from precursor_jarvis.visuals import Tell, draw
 
@@ -124,19 +124,6 @@ async def _read(args: dict[str, Any], _ctx: ToolContext) -> ToolResult:
     return ToolResult(said[-_MAX_CHARS:])
 
 
-async def _open(args: dict[str, Any], _ctx: ToolContext) -> ToolResult:
-    public_id = conversation_id(args.get("conversation"))
-    async with SessionLocal() as session:
-        ref = await find_conversation(session, public_id) if public_id else None
-    if ref is None:
-        return ToolResult("Conversation introuvable.")
-    # Navigating away would end the voice session: the page shows a link the
-    # user clicks when they are done talking.
-    return ToolResult(
-        f"Lien vers {ref.kind} « {ref.title} » affiché en haut de l'écran.", opened=ref
-    )
-
-
 async def _start(args: dict[str, Any], _ctx: ToolContext) -> ToolResult:
     kind = args.get("kind")
     brief = str(args.get("brief", "")).strip()
@@ -213,7 +200,9 @@ _HANDLERS = {
     "search_precursor": _search,
     "recent_conversations": _recent,
     "read_conversation": _read,
-    "open_conversation": _open,
+    "open_conversation": open_reference,
+    "show_canvas": show_canvas,
+    "read_live_session": read_live,
     "ask_precursor": _ask,
     "start_conversation": _start,
     "continue_conversation": _continue,

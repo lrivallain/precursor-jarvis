@@ -21,6 +21,7 @@ from precursor_jarvis import followups
 from precursor_jarvis.commands import Command, detect
 from precursor_jarvis.config import API_VERSION
 from precursor_jarvis.echo import EchoGuard
+from precursor_jarvis.kinds import HEARD, VOICE
 from precursor_jarvis.tools import DISPLAY_ONLY, ToolContext, run_tool
 
 logger = logging.getLogger(__name__)
@@ -351,7 +352,9 @@ class Relay:
         if not text.strip():
             return
         async with SessionLocal() as session:
-            await append_chat_message(session, self.chat.id, role, text)
+            await append_chat_message(
+                session, self.chat.id, role, text, kind=VOICE if role == "assistant" else HEARD
+            )
 
     async def _tell(self, event: dict[str, Any]) -> None:
         with contextlib.suppress(Exception):
