@@ -11,6 +11,7 @@ interface JarvisSettings extends Record<string, unknown> {
   engine: "realtime" | "hybrid" | "chat";
   assistant_name: string;
   chat_model: string;
+  weather_place: string;
 }
 
 const DEFAULTS: JarvisSettings = {
@@ -22,6 +23,7 @@ const DEFAULTS: JarvisSettings = {
   engine: "realtime",
   assistant_name: "Jarvis",
   chat_model: "",
+  weather_place: "",
 };
 
 const MODELS = [
@@ -56,6 +58,12 @@ export function JarvisSettingsPage() {
       </p>
       <Field label="Nom de l'assistant" hint="Comment l'assistant s'appelle et se présente ; le plugin reste « Jarvis ».">
         <input className={input} value={value.assistant_name} onChange={(e) => set({ assistant_name: e.target.value })} />
+      </Field>
+      <Field
+        label="Lieu pour la météo"
+        hint="Sa météo est lue d'avance avec l'agenda (Open-Meteo), pour répondre tout de suite. Vide : pas de météo lue d'avance."
+      >
+        <input className={input} placeholder="Bordeaux" value={value.weather_place} onChange={(e) => set({ weather_place: e.target.value })} />
       </Field>
       <Field
         label="Modèle des réponses du chat"

@@ -19,6 +19,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
+import httpx
+
+from precursor_jarvis import weather
+
 logger = logging.getLogger(__name__)
 
 SERVER = "workiq"
@@ -125,21 +129,29 @@ class Agenda:
 
     text: str = ""
     read_at: float = 0.0
+    #: The place whose weather is read too (empty: none).
+    place: str = ""
     _days: tuple[date, ...] = field(default_factory=tuple)
 
     @property
     def fresh(self) -> bool:
         return bool(self.text) and time.monotonic() - self.read_at < TTL_SECONDS
 
-    async def load(self) -> str:
-        """Today's and tomorrow's agenda and the recent unread mails, read at once."""
+    async def load(self, place: str | None = None) -> str:
+        """Today's and tomorrow's agenda, the recent unread mails and the weather of
+        ``place`` (the last one given when None), read at once."""
+        if place is not None and place.strip() != self.place:
+            self.place, self.read_at = place.strip(), 0.0
         if self.fresh:
             return self.text
         today = date.today()
         days = (today, today + timedelta(days=1))
         started = time.perf_counter()
         read = await asyncio.gather(
-            *(_fetch(calendar_path(day)) for day in days), _fetch(MAIL_PATH), return_exceptions=True
+            *(_fetch(calendar_path(day)) for day in days),
+            _fetch(MAIL_PATH),
+            _weather(self.place),
+            return_exceptions=True,
         )
         sections = [
             format_day(day, payload)
@@ -148,6 +160,8 @@ class Agenda:
         ]
         if not isinstance(read[2], BaseException):
             sections.append(format_mails(read[2]))
+        if isinstance(read[3], str) and read[3]:
+            sections.append(read[3])
         failed = [str(r) for r in read if isinstance(r, BaseException)]
         if failed:  # a server down, a sign-in needed: less read ahead, no harm
             logger.info("Jarvis prefetch: some reads failed (%s)", "; ".join(failed)[:300])
@@ -156,6 +170,13 @@ class Agenda:
         self.text, self.read_at, self._days = "\n".join(sections), time.monotonic(), days
         logger.info("Jarvis prefetch: briefing read in %.2fs", time.perf_counter() - started)
         return self.text
+
+
+async def _weather(place: str) -> str:
+    if not place:
+        return ""
+    async with httpx.AsyncClient(timeout=8) as client:
+        return await weather.read(client, place)
 
 
 async def _fetch(path: str) -> Any:
@@ -211,7 +232,8 @@ def context_block(briefing: str) -> str:
     return (
         f"Nous sommes {_DAYS[now.weekday()]} {now:%d/%m/%Y}, il est {now:%H:%M}.\n"
         "Déjà lu à l'instant dans les outils de l'utilisateur (heure locale). Pour son "
-        "agenda d'aujourd'hui et de demain et ses mails non lus récents, réponds "
+        "agenda d'aujourd'hui et de demain, ses mails non lus récents et la météo "
+        "indiquée, réponds "
         "directement à partir de ceci, sans outil ; au-delà (autres jours, mails lus, "
         "contenu complet), utilise les outils :\n"
         f"{briefing}"

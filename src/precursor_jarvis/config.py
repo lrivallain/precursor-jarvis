@@ -42,6 +42,8 @@ class JarvisSettings(BaseModel):
     #: Tool servers the voice turns leave out, comma-separated: heavy ones a
     #: spoken request rarely needs, which a turn would otherwise wait for.
     voice_skip_servers: str = "playwright,playwright-pinned,cmd-runner,drawio,kanban.board"
+    #: A place whose weather is read ahead with the agenda (empty: none).
+    weather_place: str = ""
     #: What the assistant is called (the plugin stays "Jarvis").
     assistant_name: str = Field(default="Jarvis", min_length=1, max_length=40)
 
