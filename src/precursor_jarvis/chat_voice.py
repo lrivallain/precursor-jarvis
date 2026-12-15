@@ -38,8 +38,9 @@ logger = logging.getLogger(__name__)
 #: What the model is told about this turn (not stored: the chat keeps the user's words).
 VOICE_HINT = (
     "\n\n(Message dicté à la voix ; ta réponse sera lue à voix haute. Réponds "
-    "brièvement, en phrases simples, sans tableau ni liste longue ; mets le détail "
-    "dans un canvas si besoin.)"
+    "brièvement, en deux à quatre phrases simples, sans tableau ni liste longue : "
+    "pour plusieurs éléments, dis combien il y en a et cite les deux ou trois plus "
+    "importants ; mets le détail dans un canvas si besoin.)"
 )
 
 
@@ -80,8 +81,16 @@ Done = Callable[[str], Awaitable[None]]
 class Speaker:
     """Runs the chat's turns and reads them out, one answer at a time."""
 
-    def __init__(self, relay: Relay, auth: SpeechServiceAuth, voice: str, language: str):
+    def __init__(
+        self,
+        relay: Relay,
+        auth: SpeechServiceAuth,
+        voice: str,
+        language: str,
+        skip: frozenset[str] = frozenset(),
+    ):
         self.relay = relay
+        self.skip = skip
         self.auth = auth
         self.voice = voice
         self.language = language
@@ -130,15 +139,6 @@ class Speaker:
         clock.started = time.perf_counter()
         rid, item_id = f"cv-{uuid.uuid4().hex[:12]}", f"cv-item-{uuid.uuid4().hex[:12]}"
         tell = self.relay.tell
-        if call_id:
-            await tell(
-                {
-                    "type": "jarvis.tool",
-                    "name": "ask_precursor",
-                    "call_id": call_id,
-                    "status": "running",
-                }
-            )
         await tell({"type": "response.created", "response": {"id": rid}})
         sentences: asyncio.Queue[str | None] = asyncio.Queue()
         cut = Sentences()
@@ -154,6 +154,7 @@ class Speaker:
 
         speaking = asyncio.create_task(self._speak(sentences, rid, clock))
         token = turn.TEXT_LISTENER.set(on_text)
+        skipping = turn.SKIP_SERVERS.set(self.skip)
         reply = ""
         try:
             known = prefetch.context_block(prefetch.AGENDA.text)
@@ -171,6 +172,7 @@ class Speaker:
             sentences.put_nowait("Je n'ai pas pu répondre, désolé.")
         finally:
             turn.TEXT_LISTENER.reset(token)
+            turn.SKIP_SERVERS.reset(skipping)
             for sentence in cut.flush():
                 sentences.put_nowait(sentence)
             sentences.put_nowait(None)
@@ -230,9 +232,10 @@ class ChatVoiceRelay(Relay):
         auth: SpeechServiceAuth,
         voice: str,
         language: str,
+        skip: frozenset[str] = frozenset(),
     ) -> None:
         super().__init__(browser, upstream, chat, turn_detection)
-        self.speaker = Speaker(self, auth, voice, language)
+        self.speaker = Speaker(self, auth, voice, language, skip)
         self._spoken_at: float | None = None
 
     async def run(self) -> None:
@@ -314,9 +317,10 @@ class HybridRelay(Relay):
         auth: SpeechServiceAuth,
         voice: str,
         language: str,
+        skip: frozenset[str] = frozenset(),
     ) -> None:
         super().__init__(browser, upstream, chat, turn_detection)
-        self.speaker = Speaker(self, auth, voice, language)
+        self.speaker = Speaker(self, auth, voice, language, skip)
         self.tools.delegate = self._delegate
 
     async def run(self) -> None:

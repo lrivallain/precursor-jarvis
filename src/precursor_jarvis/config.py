@@ -39,8 +39,15 @@ class JarvisSettings(BaseModel):
     #: The model of the session chat's turns, "provider/model[/effort]" (empty:
     #: the app's default). A fast one keeps spoken answers quick.
     chat_model: str = ""
+    #: Tool servers the voice turns leave out, comma-separated: heavy ones a
+    #: spoken request rarely needs, which a turn would otherwise wait for.
+    voice_skip_servers: str = "playwright,playwright-pinned,cmd-runner,drawio,kanban.board"
     #: What the assistant is called (the plugin stays "Jarvis").
     assistant_name: str = Field(default="Jarvis", min_length=1, max_length=40)
+
+
+def skipped_servers(settings: JarvisSettings) -> frozenset[str]:
+    return frozenset(s.strip() for s in settings.voice_skip_servers.split(",") if s.strip())
 
 
 async def load_settings(session: AsyncSession) -> JarvisSettings:

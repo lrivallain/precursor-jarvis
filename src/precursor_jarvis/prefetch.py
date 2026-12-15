@@ -11,6 +11,7 @@ PROTOTYPE: calls the app's MCP client directly (not through ``plugin_api``).
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
@@ -24,6 +25,11 @@ SERVER = "workiq"
 #: How long a fetched agenda is reused before it is read again.
 TTL_SECONDS = 600
 _FIELDS = "subject,start,end,isCancelled,location,showAs"
+#: The most recent unread mails of the inbox.
+MAIL_PATH = (
+    "/me/mailFolders/inbox/messages?$filter=isRead eq false"
+    "&$orderby=receivedDateTime desc&$top=8&$select=subject,from,receivedDateTime,bodyPreview"
+)
 _DAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
 
 
@@ -90,6 +96,29 @@ def format_day(day: date, payload: Any) -> str:
     return f"{label} :\n" + ("\n".join(lines) if lines else "- rien de prévu")
 
 
+def _received(value: str) -> datetime | None:
+    try:
+        moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (moment if moment.tzinfo else moment.replace(tzinfo=UTC)).astimezone()
+
+
+def format_mails(payload: Any, today: date | None = None) -> str:
+    """The unread mails, one line each: when, from whom, subject, a preview."""
+    today = today or date.today()
+    lines = []
+    for mail in _events(payload):
+        at = _received(str(mail.get("receivedDateTime") or ""))
+        when = "" if at is None else (f"{at:%H:%M}" if at.date() == today else f"{at:%d/%m %H:%M}")
+        sender = (mail.get("from") or {}).get("emailAddress") or {}
+        who = str(sender.get("name") or sender.get("address") or "?")
+        subject = str(mail.get("subject") or "(sans objet)").strip()
+        preview = " ".join(str(mail.get("bodyPreview") or "").split())[:140]
+        lines.append(f"- {when} de {who} : « {subject} »" + (f" ({preview})" if preview else ""))
+    return "Mails non lus récents :\n" + ("\n".join(lines) if lines else "- aucun")
+
+
 @dataclass
 class Agenda:
     """The agenda of today and tomorrow, read once and kept ``TTL_SECONDS``."""
@@ -103,18 +132,29 @@ class Agenda:
         return bool(self.text) and time.monotonic() - self.read_at < TTL_SECONDS
 
     async def load(self) -> str:
+        """Today's and tomorrow's agenda and the recent unread mails, read at once."""
         if self.fresh:
             return self.text
         today = date.today()
         days = (today, today + timedelta(days=1))
         started = time.perf_counter()
-        try:
-            texts = [format_day(day, await _fetch(calendar_path(day))) for day in days]
-        except Exception as exc:  # a server down, a sign-in needed: no agenda, no harm
-            logger.info("Jarvis prefetch: no agenda (%s)", exc)
+        read = await asyncio.gather(
+            *(_fetch(calendar_path(day)) for day in days), _fetch(MAIL_PATH), return_exceptions=True
+        )
+        sections = [
+            format_day(day, payload)
+            for day, payload in zip(days, read[:2], strict=True)
+            if not isinstance(payload, BaseException)
+        ]
+        if not isinstance(read[2], BaseException):
+            sections.append(format_mails(read[2]))
+        failed = [str(r) for r in read if isinstance(r, BaseException)]
+        if failed:  # a server down, a sign-in needed: less read ahead, no harm
+            logger.info("Jarvis prefetch: some reads failed (%s)", "; ".join(failed)[:300])
+        if not sections:
             return self.text
-        self.text, self.read_at, self._days = "\n".join(texts), time.monotonic(), days
-        logger.info("Jarvis prefetch: agenda read in %.2fs", time.perf_counter() - started)
+        self.text, self.read_at, self._days = "\n".join(sections), time.monotonic(), days
+        logger.info("Jarvis prefetch: briefing read in %.2fs", time.perf_counter() - started)
         return self.text
 
 
@@ -133,7 +173,7 @@ async def _fetch(path: str) -> Any:
 AGENDA = Agenda()
 
 
-async def warm_tools() -> None:
+async def warm_tools(skip: frozenset[str] = frozenset()) -> None:
     """Connect the user's enabled tool servers now, so the session's first turn
     (a chat turn, or a delegation to Precursor) finds them ready instead of
     paying their cold start (tens of seconds after the app starts or idles)."""
@@ -145,7 +185,11 @@ async def warm_tools() -> None:
     started = time.perf_counter()
     try:
         async with SessionLocal() as session:
-            enabled = [name for name, on in (await resolve_mcp_enabled(session)).items() if on]
+            enabled = [
+                name
+                for name, on in (await resolve_mcp_enabled(session)).items()
+                if on and name not in skip
+            ]
         async with get_mcp_client_manager().acquired(enabled, advertise_cached=True) as active:
             down = [name for name, _err in active.unavailable]
     except Exception as exc:
@@ -159,14 +203,16 @@ async def warm_tools() -> None:
     )
 
 
-def context_block(agenda: str) -> str:
-    """The agenda as a block for a model's instructions or a turn's prompt."""
-    if not agenda:
+def context_block(briefing: str) -> str:
+    """What was read ahead, as a block for a model's instructions or a turn's prompt."""
+    if not briefing:
         return ""
     now = datetime.now().astimezone()
     return (
         f"Nous sommes {_DAYS[now.weekday()]} {now:%d/%m/%Y}, il est {now:%H:%M}.\n"
-        "Agenda de l'utilisateur, déjà lu dans son calendrier (heure locale ; réponds "
-        "directement à partir de lui pour aujourd'hui et demain, sans outil) :\n"
-        f"{agenda}"
+        "Déjà lu à l'instant dans les outils de l'utilisateur (heure locale). Pour son "
+        "agenda d'aujourd'hui et de demain et ses mails non lus récents, réponds "
+        "directement à partir de ceci, sans outil ; au-delà (autres jours, mails lus, "
+        "contenu complet), utilise les outils :\n"
+        f"{briefing}"
     )

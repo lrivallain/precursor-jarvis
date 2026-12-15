@@ -30,7 +30,7 @@ from precursor.plugin_api import (
 )
 from precursor_jarvis import prefetch, sessions
 from precursor_jarvis.chat_voice import ChatVoiceRelay, HybridRelay
-from precursor_jarvis.config import PLUGIN_ID, load_settings
+from precursor_jarvis.config import PLUGIN_ID, load_settings, skipped_servers
 from precursor_jarvis.relay import Relay, voice_live_url
 from precursor_jarvis.schemas import (
     ConversationOut,
@@ -149,7 +149,7 @@ async def _open_session(
     language = settings.language or auth.language
     # Read the agenda while Voice Live connects; a session never waits long for it.
     reading = asyncio.create_task(prefetch.AGENDA.load())
-    _background.add(warming := asyncio.create_task(prefetch.warm_tools()))
+    _background.add(warming := asyncio.create_task(prefetch.warm_tools(skipped_servers(settings))))
     warming.add_done_callback(_background.discard)
     try:
         upstream = await websockets.connect(
@@ -202,6 +202,7 @@ async def _open_session(
             auth=auth,
             voice=settings.voice,
             language=language,
+            skip=skipped_servers(settings),
         )
     elif settings.engine == "chat":
         relay = ChatVoiceRelay(
@@ -212,6 +213,7 @@ async def _open_session(
             auth=auth,
             voice=settings.voice,
             language=language,
+            skip=skipped_servers(settings),
         )
     else:
         relay = Relay(browser, upstream, chat, config["turn_detection"])
