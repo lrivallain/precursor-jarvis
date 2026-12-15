@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -20,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 # The grounding text is read by the model, not spoken: keep it bounded.
 _SEARCH_MAX_CHARS = 6000
+_FOOTNOTE = re.compile(r"\[\^\d+\]")
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -89,7 +91,8 @@ async def _search(query: str) -> ToolResult:
     found = await search_content(query)
     if not found.strip():
         return ToolResult("Rien trouvé dans Precursor pour cette recherche.")
-    return ToolResult(found[:_SEARCH_MAX_CHARS])
+    # Footnote markers ([^3]) are for the screen; the model would read them out.
+    return ToolResult(_FOOTNOTE.sub("", found)[:_SEARCH_MAX_CHARS])
 
 
 async def _recent() -> ToolResult:

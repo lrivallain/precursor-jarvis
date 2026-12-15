@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import uuid
 from typing import Any
 
 import pytest
@@ -48,7 +49,7 @@ class FakeBrowser:
 async def chat_id() -> int:
     await init_db()
     async with SessionLocal() as session:
-        ref = await ensure_chat(session, "jarvis-test", title="Jarvis")
+        ref = await ensure_chat(session, f"jarvis-test-{uuid.uuid4().hex}", title="Jarvis")
     return ref.id
 
 
@@ -139,3 +140,37 @@ async def test_a_failing_tool_still_answers_the_model(
     )
     assert upstream.sent[0]["item"]["call_id"] == "c2"
     assert upstream.sent[-1] == {"type": "response.create"}
+
+
+async def test_a_late_transcription_still_comes_before_the_reply(chat_id: int) -> None:
+    reply = {
+        "type": "response.done",
+        "response": {"output": [{"type": "message", "content": [{"transcript": "Réponse"}]}]},
+    }
+    events = [
+        {"type": "input_audio_buffer.committed", "item_id": "u1"},
+        reply,
+        {
+            "type": "conversation.item.input_audio_transcription.completed",
+            "item_id": "u1",
+            "transcript": "Question",
+        },
+    ]
+    await Relay(FakeBrowser(), FakeUpstream(events), chat_id)._down()
+    assert await _lines(chat_id) == [("user", "Question"), ("assistant", "Réponse")]
+
+
+async def test_a_failed_transcription_releases_the_reply(chat_id: int) -> None:
+    relay = Relay(FakeBrowser(), FakeUpstream(), chat_id)
+    await relay.handle({"type": "input_audio_buffer.committed", "item_id": "u2"})
+    await relay.handle(
+        {
+            "type": "response.done",
+            "response": {"output": [{"type": "message", "content": [{"transcript": "Seule"}]}]},
+        }
+    )
+    assert await _lines(chat_id) == []
+    await relay.handle(
+        {"type": "conversation.item.input_audio_transcription.failed", "item_id": "u2"}
+    )
+    assert await _lines(chat_id) == [("assistant", "Seule")]

@@ -58,6 +58,11 @@ class Relay:
         self.chat_id = chat_id
         # Arguments as streamed, by call id: the authoritative copy.
         self._arguments: dict[str, str] = {}
+        # The user's transcription lands after Jarvis has started answering:
+        # user items committed but not transcribed yet, and the replies held
+        # back until they are, so the chat keeps question before answer.
+        self._awaiting: set[str] = set()
+        self._held: list[str] = []
 
     async def run(self) -> None:
         tasks = [asyncio.create_task(self._down()), asyncio.create_task(self._up())]
@@ -69,6 +74,8 @@ class Relay:
             for task in tasks:
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await task
+            self._awaiting.clear()
+            await self._flush()
 
     async def _up(self) -> None:
         while True:
@@ -89,8 +96,15 @@ class Relay:
 
     async def handle(self, event: dict[str, Any]) -> None:
         kind = event.get("type")
-        if kind == "conversation.item.input_audio_transcription.completed":
+        if kind == "input_audio_buffer.committed":
+            self._awaiting.add(str(event.get("item_id")))
+        elif kind == "conversation.item.input_audio_transcription.completed":
+            self._awaiting.discard(str(event.get("item_id")))
             await self._store("user", str(event.get("transcript") or ""))
+            await self._flush()
+        elif kind == "conversation.item.input_audio_transcription.failed":
+            self._awaiting.discard(str(event.get("item_id")))
+            await self._flush()
         elif kind == "response.function_call_arguments.done":
             self._arguments[str(event.get("call_id"))] = str(event.get("arguments") or "")
         elif kind == "response.done":
@@ -102,7 +116,7 @@ class Relay:
         called = False
         for item in response.get("output") or []:
             if item.get("type") == "message":
-                await self._store("assistant", _assistant_text(item))
+                await self._reply(_assistant_text(item))
             elif item.get("type") == "function_call":
                 await self._call(item)
                 called = True
@@ -141,6 +155,19 @@ class Relay:
                 "output": output[:300],
             }
         )
+
+    async def _reply(self, text: str) -> None:
+        if self._awaiting:
+            self._held.append(text)
+        else:
+            await self._store("assistant", text)
+
+    async def _flush(self) -> None:
+        if self._awaiting:
+            return
+        held, self._held = self._held, []
+        for text in held:
+            await self._store("assistant", text)
 
     async def _store(self, role: Literal["user", "assistant"], text: str) -> None:
         if not text.strip():

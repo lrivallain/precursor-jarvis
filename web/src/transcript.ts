@@ -43,9 +43,15 @@ function upsert(lines: Line[], id: string, role: Role, update: (text: string) =>
 
 export function reduce(state: TranscriptState, ev: Ev): TranscriptState {
   switch (ev.type) {
+    // The user's line takes its place when their turn ends, before Jarvis
+    // answers; its text arrives later, often after the reply has started.
+    case "input_audio_buffer.committed":
+      return { ...state, lines: upsert(state.lines, `u-${str(ev.item_id)}`, "user", () => "…", true) };
+    case "conversation.item.input_audio_transcription.failed":
+      return { ...state, lines: state.lines.filter((l) => l.id !== `u-${str(ev.item_id)}`) };
     case "conversation.item.input_audio_transcription.completed": {
       const text = str(ev.transcript).trim();
-      if (!text) return state;
+      if (!text) return { ...state, lines: state.lines.filter((l) => l.id !== `u-${str(ev.item_id)}`) };
       return { ...state, lines: upsert(state.lines, `u-${str(ev.item_id)}`, "user", () => text, false) };
     }
     case "response.audio_transcript.delta":
