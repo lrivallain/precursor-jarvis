@@ -28,7 +28,7 @@ export function JarvisMain({ host }: { host: SectionHost }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="relative z-10 flex flex-col items-center gap-3 px-6 pt-6 pb-1">
-        <JarvisOrb phase={phase} levels={jarvis.levels} onClick={() => orbClick(phase)} />
+        <JarvisOrb phase={phase} levels={jarvis.levels} hint={ORB_HINT[orbHint(phase)]} onClick={() => orbClick(phase)} />
         <div className="flex h-8 items-center gap-2 text-xs text-muted">
           {tool ? (
             <span className="flex items-center gap-1.5 text-violet-600 dark:text-violet-300">
@@ -110,6 +110,16 @@ export function JarvisMain({ host }: { host: SectionHost }) {
       </div>
     </div>
   );
+}
+
+const ORB_HINT = {
+  idle: "Parler à Jarvis (nouvelle session)",
+  paused: "Reprendre l'écoute",
+  live: "Mettre l'écoute en pause",
+} as const;
+
+function orbHint(phase: string): keyof typeof ORB_HINT {
+  return phase === "idle" || phase === "paused" ? phase : "live";
 }
 
 /** The orb starts a new session when idle; while live it pauses or resumes listening. */

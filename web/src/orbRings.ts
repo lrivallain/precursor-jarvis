@@ -1,34 +1,36 @@
-/** The orb's rings: geometry and motion, drawn on a canvas (pure apart from the context). */
+/**
+ * The orb's drawing, the same for the big orb and the mini orb: one wave in
+ * violet, cyan and magenta on a disc of frosted glass. Its gradient turns, its
+ * shape follows the voice, an arc turns while Jarvis works, and it fades to
+ * grey while paused. Geometry is in units of a 200-unit square, so it scales
+ * to any size. Pure apart from the canvas context.
+ */
 
 import type { Phase } from "./jarvisStore";
 
 export interface Motion {
-  /** How far the rings wander from round, in px at the reference size. */
+  /** How far the wave wanders from round, in units. */
   wobble: number;
-  /** Rotation speed, in radians per second. */
+  /** How fast the gradient turns. */
   spin: number;
   /** Line opacity. */
   alpha: number;
   /** How much the live sound level adds to the wobble. */
   react: number;
-  /** How many rings show (fractional while easing between phases). */
-  rings: number;
-  /** Glow around the lines and in the centre, 0 to 1. */
+  /** How engaged Jarvis looks, 0 to 1; below 0.35 the colours fade to grey. */
   glow: number;
-  /** Opacity of the thin arcs drifting outside. */
-  arcs: number;
 }
 
-/** Idle is one quiet ring; the more Jarvis is engaged, the more rings, motion and light. */
+/** The more Jarvis is engaged, the more the wave moves and the brighter it is. */
 export const MOTION: Record<Phase, Motion> = {
-  idle: { wobble: 0.6, spin: 0.05, alpha: 0.5, react: 0, rings: 1, glow: 0.15, arcs: 0 },
-  connecting: { wobble: 2, spin: 1.4, alpha: 0.7, react: 0, rings: 2, glow: 0.4, arcs: 0.3 },
-  listening: { wobble: 3, spin: 0.2, alpha: 0.8, react: 16, rings: 3, glow: 0.55, arcs: 0.45 },
-  hearing: { wobble: 6, spin: 0.4, alpha: 0.95, react: 36, rings: 5, glow: 0.9, arcs: 0.8 },
-  thinking: { wobble: 8, spin: 1.7, alpha: 0.9, react: 0, rings: 5, glow: 0.85, arcs: 1 },
-  speaking: { wobble: 8, spin: 0.55, alpha: 1, react: 42, rings: 5, glow: 1, arcs: 1 },
-  // Live but not listening: still, two dim rings, nothing reacts to the mic.
-  paused: { wobble: 0.3, spin: 0.02, alpha: 0.35, react: 0, rings: 2, glow: 0.1, arcs: 0 },
+  idle: { wobble: 0.6, spin: 0.05, alpha: 0.6, react: 0, glow: 0.35 },
+  connecting: { wobble: 2, spin: 1.4, alpha: 0.7, react: 0, glow: 0.4 },
+  listening: { wobble: 3, spin: 0.2, alpha: 0.85, react: 16, glow: 0.55 },
+  hearing: { wobble: 6, spin: 0.4, alpha: 0.95, react: 36, glow: 0.9 },
+  thinking: { wobble: 6, spin: 1.7, alpha: 0.9, react: 0, glow: 0.85 },
+  speaking: { wobble: 8, spin: 0.55, alpha: 1, react: 42, glow: 1 },
+  // Live but not listening: still, grey, nothing reacts to the mic.
+  paused: { wobble: 0.3, spin: 0.02, alpha: 0.45, react: 0, glow: 0.1 },
 };
 
 /** Blend two motions, so a phase change eases in instead of jumping. */
@@ -38,50 +40,70 @@ export function blend(a: Motion, b: Motion, t: number): Motion {
   return out;
 }
 
-interface Ring {
-  radius: number;
-  width: number;
-  color: 0 | 1 | 2;
-  speed: number;
-  seed: number;
+/** How far the colours fade to grey: fully while paused, not at all while engaged. */
+export function fade(motion: Motion): number {
+  return Math.min(1, Math.max(0, (0.35 - motion.glow) / 0.25));
 }
 
-const RINGS: Ring[] = [
-  { radius: 62, width: 2.2, color: 0, speed: 1, seed: 0.3 },
-  { radius: 66, width: 1.4, color: 1, speed: -0.7, seed: 1.7 },
-  { radius: 70, width: 1, color: 2, speed: 0.5, seed: 3.1 },
-  { radius: 58, width: 0.8, color: 1, speed: -1.3, seed: 4.6 },
-  { radius: 74, width: 0.6, color: 0, speed: 0.9, seed: 5.9 },
-];
+/** Opacity of the arc that turns while Jarvis works (thinking and connecting spin fast). */
+export function workArc(motion: Motion): number {
+  return Math.min(1, Math.max(0, motion.spin - 0.6));
+}
 
-/** Thin partial arcs drifting outside the rings. */
-const ARCS = [
-  { radius: 82, span: 1.1, speed: 0.4, start: 0.2 },
-  { radius: 86, span: 0.6, speed: -0.6, start: 2.4 },
-  { radius: 90, span: 1.6, speed: 0.25, start: 4.1 },
-  { radius: 79, span: 0.4, speed: -0.9, start: 5.3 },
-];
-
-const PALETTE = {
-  dark: ["167,139,250", "103,232,249", "232,121,249"],
-  light: ["124,58,237", "8,145,178", "192,38,211"],
-};
-
-/** A ring's radius at angle `a` and time `t`: a slow, smooth blob. */
-export function ringRadius(ring: Ring, a: number, t: number, wobble: number): number {
-  const s = ring.seed;
+/** The wave's radius at angle `a` and time `t`: a slow, smooth blob. */
+export function blobRadius(radius: number, seed: number, a: number, t: number, wobble: number): number {
   return (
-    ring.radius +
+    radius +
     wobble *
-      (0.55 * Math.sin(2 * a + t * 0.9 + s) +
-        0.3 * Math.sin(3 * a - t * 1.3 + s * 2) +
-        0.15 * Math.sin(5 * a + t * 1.7 + s * 3))
+      (0.55 * Math.sin(2 * a + t * 0.9 + seed) +
+        0.3 * Math.sin(3 * a - t * 1.3 + seed * 2) +
+        0.15 * Math.sin(5 * a + t * 1.7 + seed * 3))
   );
 }
 
-const STEPS = 96;
+/** Violet, cyan, magenta. */
+const PALETTE = {
+  dark: [
+    [167, 139, 250],
+    [103, 232, 249],
+    [232, 121, 249],
+  ],
+  light: [
+    [124, 58, 237],
+    [8, 145, 178],
+    [192, 38, 211],
+  ],
+};
+const GREY = [128, 128, 140];
+const STEPS = 90;
 
-export function drawRings(
+function tint(rgb: number[], grey: number): string {
+  return rgb.map((v, i) => Math.round(v + (GREY[i] - v) * grey * 0.6)).join(",");
+}
+
+function wave(g: CanvasRenderingContext2D, radius: number, seed: number, t: number, wobble: number) {
+  g.beginPath();
+  for (let k = 0; k <= STEPS; k++) {
+    const a = (k / STEPS) * Math.PI * 2;
+    const r = blobRadius(radius, seed, a, t, wobble);
+    if (k === 0) g.moveTo(r * Math.cos(a), r * Math.sin(a));
+    else g.lineTo(r * Math.cos(a), r * Math.sin(a));
+  }
+  g.closePath();
+}
+
+function glass(g: CanvasRenderingContext2D, dark: boolean) {
+  g.beginPath();
+  g.arc(0, 0, 94, 0, Math.PI * 2);
+  g.fillStyle = dark ? "rgba(22,24,31,0.55)" : "rgba(255,255,255,0.6)";
+  g.fill();
+  g.lineWidth = 1.2;
+  g.strokeStyle = dark ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.08)";
+  g.stroke();
+}
+
+/** Draw one frame; `size` is the canvas side in device pixels. */
+export function drawOrb(
   g: CanvasRenderingContext2D,
   size: number,
   t: number,
@@ -89,55 +111,42 @@ export function drawRings(
   level: number,
   dark: boolean,
 ): void {
+  const grey = fade(motion);
+  const [violet, cyan, magenta] = (dark ? PALETTE.dark : PALETTE.light).map((c) => tint(c, grey));
+  const alpha = motion.alpha;
   const scale = size / 200;
-  const colors = dark ? PALETTE.dark : PALETTE.light;
+  g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, size, size);
-  g.save();
-  g.translate(size / 2, size / 2);
-  g.scale(scale, scale);
-  // A soft light in the centre, brighter as the voice gets louder.
-  const core = motion.glow * (0.12 + 0.35 * level);
-  if (core > 0.01) {
-    const fill = g.createRadialGradient(0, 0, 0, 0, 0, 70);
-    fill.addColorStop(0, `rgba(${colors[2]},${core})`);
-    fill.addColorStop(0.6, `rgba(${colors[0]},${core * 0.35})`);
-    fill.addColorStop(1, `rgba(${colors[0]},0)`);
-    g.fillStyle = fill;
-    g.fillRect(-100, -100, 200, 200);
-  }
-  g.globalCompositeOperation = dark ? "lighter" : "source-over";
+  g.setTransform(scale, 0, 0, scale, size / 2, size / 2);
   g.lineCap = "round";
-  const wobble = motion.wobble + motion.react * level;
-  for (const [i, ring] of RINGS.entries()) {
-    const shown = Math.min(1, Math.max(0, motion.rings - i));
-    if (shown <= 0) continue;
-    const rot = t * motion.spin * ring.speed;
-    const c = colors[ring.color];
+  glass(g, dark);
+
+  const radius = 62 + level * 10;
+  const wobble = motion.wobble * 0.8 + motion.react * level * 0.75;
+  const sweep = g.createConicGradient?.(t * motion.spin * 1.5, 0, 0);
+  if (sweep) {
+    sweep.addColorStop(0, `rgba(${violet},${alpha})`);
+    sweep.addColorStop(0.33, `rgba(${cyan},${alpha})`);
+    sweep.addColorStop(0.66, `rgba(${magenta},${alpha})`);
+    sweep.addColorStop(1, `rgba(${violet},${alpha})`);
+  }
+  wave(g, radius, 0.3, t * 1.4, wobble);
+  g.strokeStyle = sweep ?? `rgba(${violet},${alpha})`;
+  g.lineWidth = 10;
+  g.stroke();
+
+  // A fainter echo of the wave, a beat behind.
+  wave(g, radius, 2.2, t * 1.1, wobble * 0.6);
+  g.strokeStyle = `rgba(${cyan},${0.35 * alpha})`;
+  g.lineWidth = 3.5;
+  g.stroke();
+
+  const arc = workArc(motion);
+  if (arc > 0.01) {
     g.beginPath();
-    for (let k = 0; k <= STEPS; k++) {
-      const a = (k / STEPS) * Math.PI * 2;
-      const r = ringRadius(ring, a, t, wobble) + level * 4;
-      const x = r * Math.cos(a + rot);
-      const y = r * Math.sin(a + rot);
-      if (k === 0) g.moveTo(x, y);
-      else g.lineTo(x, y);
-    }
-    g.strokeStyle = `rgba(${c},${shown * motion.alpha * (0.55 + (0.45 * ring.width) / 2.2)})`;
-    g.lineWidth = ring.width * (1 + motion.glow * level * 0.6);
-    g.shadowColor = `rgba(${c},${dark ? 0.9 : 0.4})`;
-    g.shadowBlur = (dark ? 14 : 5) * motion.glow;
+    g.arc(0, 0, 82, t * 3, t * 3 + 1.6);
+    g.strokeStyle = `rgba(${magenta},${0.8 * arc})`;
+    g.lineWidth = 5;
     g.stroke();
   }
-  g.shadowBlur = 0;
-  if (motion.arcs > 0.01) {
-    for (const [i, arc] of ARCS.entries()) {
-      const start = arc.start + t * (0.2 + motion.spin) * arc.speed;
-      g.beginPath();
-      g.arc(0, 0, arc.radius + level * 8, start, start + arc.span * (0.6 + level));
-      g.strokeStyle = `rgba(${colors[i % 3]},${motion.arcs * 0.45})`;
-      g.lineWidth = 0.7;
-      g.stroke();
-    }
-  }
-  g.restore();
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
-import { MOTION, blend, drawRings, type Motion } from "./orbRings";
-import type { Phase } from "./jarvisStore";
+import { Pause, Play, VolumeX, type LucideIcon } from "lucide-react";
+import { MOTION, blend, drawOrb, type Motion } from "./orbRings";
+import { jarvis, type Phase } from "./jarvisStore";
 
 export const PHASE_LABEL: Record<Phase, string> = {
   idle: "Prêt",
@@ -12,36 +13,36 @@ export const PHASE_LABEL: Record<Phase, string> = {
   paused: "En pause",
 };
 
-const ORB_HINT: Record<"idle" | "paused" | "live", string> = {
-  idle: "Parler à Jarvis (nouvelle session)",
-  paused: "Reprendre l'écoute",
-  live: "Mettre l'écoute en pause",
-};
+interface Action {
+  label: string;
+  Icon: LucideIcon;
+  run: () => void;
+}
 
-/** The live sound that moves the rings: the user's voice, or Jarvis's. */
+/** The one thing worth doing right now, shown in the orb's heart on hover. */
+export function centerAction(phase: Phase): Action | null {
+  switch (phase) {
+    case "speaking":
+      return { label: "Couper la parole", Icon: VolumeX, run: () => jarvis.interrupt() };
+    case "paused":
+      return { label: "Reprendre l'écoute", Icon: Play, run: () => jarvis.setListening(true) };
+    case "listening":
+    case "hearing":
+    case "thinking":
+      return { label: "Mettre en pause", Icon: Pause, run: () => jarvis.setListening(false) };
+    default:
+      return null;
+  }
+}
+
+/** The live sound that moves the wave: the user's voice, or Jarvis's. */
 function levelFor(phase: Phase, levels: { mic: number; out: number }): number {
   if (phase === "speaking") return levels.out;
   if (phase === "hearing" || phase === "listening") return levels.mic;
   return 0;
 }
 
-export function JarvisOrb({
-  phase,
-  levels,
-  onClick,
-  size = 192,
-  label = true,
-  hint,
-}: {
-  phase: Phase;
-  levels: () => { mic: number; out: number };
-  onClick: () => void;
-  /** CSS pixels; the drawing scales to it. */
-  size?: number;
-  /** Show the phase in the middle (too small to read on the mini orb). */
-  label?: boolean;
-  hint?: string;
-}) {
+function useOrbCanvas(phase: Phase, levels: () => { mic: number; out: number }, size: number) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
@@ -51,8 +52,7 @@ export function JarvisOrb({
     const g = el?.getContext("2d");
     if (!el || !g) return;
     const dpr = window.devicePixelRatio || 1;
-    el.width = size * dpr;
-    el.height = size * dpr;
+    el.width = el.height = Math.round(size * dpr);
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let motion: Motion = MOTION[phaseRef.current];
     let level = 0;
@@ -67,27 +67,83 @@ export function JarvisOrb({
       t += calm ? dt * 0.25 : dt;
       motion = blend(motion, MOTION[phaseRef.current], Math.min(1, dt * 3));
       level += (levelFor(phaseRef.current, levels()) - level) * Math.min(1, dt * 12);
-      drawRings(g, el.width, t, motion, calm ? 0 : level, document.documentElement.classList.contains("dark"));
+      drawOrb(g, el.width, t, motion, calm ? 0 : level, document.documentElement.classList.contains("dark"));
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [levels, size]);
 
-  const tip = hint ?? ORB_HINT[phase === "idle" || phase === "paused" ? phase : "live"];
+  return canvas;
+}
+
+/**
+ * Jarvis's orb, the same at every size (the Jarvis section and the mini orb):
+ * a wave that follows the voice, with the action that fits the moment in its
+ * heart on hover. A click elsewhere on it runs `onClick`.
+ */
+export function JarvisOrb({
+  phase,
+  levels,
+  onClick,
+  size = 192,
+  label = true,
+  hint,
+  ignoreClick,
+}: {
+  phase: Phase;
+  levels: () => { mic: number; out: number };
+  onClick: () => void;
+  /** CSS pixels; the drawing scales to it. */
+  size?: number;
+  /** Show the phase in the middle (too small to read on the mini orb). */
+  label?: boolean;
+  hint: string;
+  /** True when a click is the end of a drag, to be ignored. */
+  ignoreClick?: () => boolean;
+}) {
+  const canvas = useOrbCanvas(phase, levels, size);
+  const action = centerAction(phase);
+  const button = Math.round(Math.min(size * 0.5, 60));
+  const clicked = (run: () => void) => () => {
+    if (!ignoreClick?.()) run();
+  };
 
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={tip}
-      data-tooltip={tip}
-      style={{ width: size, height: size }}
-      className="group relative grid shrink-0 place-items-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40"
-    >
-      <canvas ref={canvas} className="absolute inset-0 h-full w-full transition-transform duration-300 group-hover:scale-[1.03]" />
-      {label && (
-        <span className="relative text-xs font-medium tracking-wide text-muted">{PHASE_LABEL[phase]}</span>
+    <div style={{ width: size, height: size }} className="jarvis-orb group/orb relative shrink-0">
+      <button
+        type="button"
+        onClick={clicked(onClick)}
+        aria-label={hint}
+        data-tooltip={hint}
+        className="absolute inset-0 grid place-items-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40"
+      >
+        <canvas ref={canvas} className="absolute inset-0 h-full w-full" />
+        {label && (
+          <span
+            className={`relative text-xs font-medium tracking-wide text-muted transition-opacity duration-150 ${
+              action ? "group-hover/orb:opacity-0" : ""
+            }`}
+          >
+            {PHASE_LABEL[phase]}
+          </span>
+        )}
+      </button>
+      {action && (
+        <button
+          type="button"
+          aria-label={action.label}
+          data-tooltip={action.label}
+          onClick={clicked(action.run)}
+          style={{ width: button, height: button }}
+          className="absolute inset-0 m-auto grid scale-75 place-items-center rounded-full bg-white/80 text-violet-700 opacity-0 shadow-[inset_0_0_0_1px_rgb(124_58_237/0.35)] backdrop-blur-md transition duration-150 group-hover/orb:scale-100 group-hover/orb:opacity-100 focus-visible:scale-100 focus-visible:opacity-100 dark:bg-[rgb(24_26_33/0.72)] dark:text-violet-300 dark:shadow-[inset_0_0_0_1px_rgb(167_139_250/0.45)]"
+        >
+          <action.Icon
+            size={Math.round(button * 0.46)}
+            strokeWidth={2.4}
+            fill={action.Icon === Play ? "currentColor" : "none"}
+          />
+        </button>
       )}
-    </button>
+    </div>
   );
 }

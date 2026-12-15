@@ -12,9 +12,10 @@ on Azure Voice Live.
   last one and of what you worked on recently. A session where nothing was
   said is dropped.
 - **Keeps going in the background.** Leave the Jarvis section and the
-  conversation goes on: a small living orb, which you can drag anywhere, shows
-  what Jarvis is doing. Hover it for the action that fits (pause, resume, cut
-  Jarvis off); click it to go back.
+  conversation goes on: the same orb, small, which you can drag anywhere, shows
+  what Jarvis is doing. Its wave follows the voice, an arc turns while Jarvis
+  works and it greys out while paused. Hover either orb for the action that
+  fits (pause, resume, cut Jarvis off); click the small one to go back.
 - **Voice commands.** "Stop" cuts Jarvis off, "pause" / "reprends" stop and
   restart listening, "nouvelle discussion" starts a new session and "fin de
   session" hangs up. Clicking the orb while live pauses too.
