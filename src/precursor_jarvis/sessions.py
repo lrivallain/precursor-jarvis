@@ -7,6 +7,7 @@ what was said, unless the user named it.
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import datetime
 
@@ -61,13 +62,14 @@ async def owned(session: AsyncSession, public_id: str) -> ConversationRef | None
     return None
 
 
-async def open_session(session: AsyncSession, resume: str | None) -> tuple[ConversationRef, bool]:
+async def open_session(
+    session: AsyncSession, resume: str | None, name: str = "Jarvis"
+) -> tuple[ConversationRef, bool]:
     """The chat to talk in: ``resume`` when it is one of Jarvis's, else a new one."""
     if resume and (chat := await owned(session, resume)) is not None:
         return chat, True
-    return await create_chat(
-        session, PLUGIN_ID, title=default_title(), system_prompt=CHAT_PROMPT
-    ), False
+    prompt = CHAT_PROMPT.replace("Jarvis", name)
+    return await create_chat(session, PLUGIN_ID, title=default_title(), system_prompt=prompt), False
 
 
 async def previous_lines(
@@ -94,6 +96,28 @@ def title_prompt(lines: list[ChatLine]) -> str | None:
 def clean_title(text: str) -> str:
     title = text.strip().splitlines()[0] if text.strip() else ""
     return title.strip(" \"'«».").strip()[:80]
+
+
+def model_selection(spec: str) -> dict[str, object] | None:
+    """``provider/model[/effort]`` as a chat's ``llm_selection``; None when empty or malformed."""
+    parts = [p.strip() for p in spec.split("/")]
+    if len(parts) < 2 or not parts[0] or not parts[1]:
+        return None
+    effort = parts[2] if len(parts) > 2 else ""
+    return {"provider": parts[0], "model": parts[1], "reasoning_effort": effort}
+
+
+async def use_model(session: AsyncSession, chat: ConversationRef, spec: str) -> None:
+    """Set the session chat's model (PROTOTYPE: writes the chat row directly)."""
+    selection = model_selection(spec)
+    if selection is None:
+        return
+    from precursor.backend.models import Chat  # deferred: prototype reach into the app
+
+    row = await session.get(Chat, chat.id)
+    if row is not None:
+        row.llm_selection = json.dumps(selection)
+        await session.commit()
 
 
 async def close_session(chat: ConversationRef) -> None:

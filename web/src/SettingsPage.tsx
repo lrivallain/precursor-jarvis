@@ -8,7 +8,9 @@ interface JarvisSettings extends Record<string, unknown> {
   language: string;
   silence_ms: number;
   extra_instructions: string;
-  engine: "realtime" | "chat";
+  engine: "realtime" | "hybrid" | "chat";
+  assistant_name: string;
+  chat_model: string;
 }
 
 const DEFAULTS: JarvisSettings = {
@@ -18,6 +20,8 @@ const DEFAULTS: JarvisSettings = {
   silence_ms: 500,
   extra_instructions: "",
   engine: "realtime",
+  assistant_name: "Jarvis",
+  chat_model: "",
 };
 
 const MODELS = [
@@ -50,12 +54,22 @@ export function JarvisSettingsPage() {
         Jarvis parle à travers Azure Voice Live, sur la ressource Azure Speech configurée dans les réglages
         Speech (clé ou connexion Azure CLI).
       </p>
+      <Field label="Nom de l'assistant" hint="Comment l'assistant s'appelle et se présente ; le plugin reste « Jarvis ».">
+        <input className={input} value={value.assistant_name} onChange={(e) => set({ assistant_name: e.target.value })} />
+      </Field>
+      <Field
+        label="Modèle des réponses du chat"
+        hint="fournisseur/modèle/effort, par exemple github_copilot/gpt-5-mini/low. Vide : le modèle par défaut de l'app. Un modèle rapide garde les réponses parlées courtes."
+      >
+        <input className={input} placeholder="github_copilot/gpt-5-mini/low" value={value.chat_model} onChange={(e) => set({ chat_model: e.target.value })} />
+      </Field>
       <Field
         label="Qui répond"
         hint="Temps réel : le modèle vocal répond vite et délègue à Precursor ce qui demande des outils. Modèle du chat (prototype) : Jarvis transcrit, le modèle de la session répond avec tous ses outils, Jarvis lit la réponse."
       >
         <select className={input} value={value.engine} onChange={(e) => set({ engine: e.target.value as JarvisSettings["engine"] })}>
           <option value="realtime">Modèle vocal temps réel</option>
+          <option value="hybrid">Hybride : temps réel devant, modèle du chat pour les outils (prototype)</option>
           <option value="chat">Modèle du chat (prototype)</option>
         </select>
       </Field>

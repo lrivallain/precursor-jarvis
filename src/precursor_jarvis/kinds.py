@@ -11,3 +11,5 @@ from __future__ import annotations
 VOICE = "jarvis.voice"
 #: What the user said aloud.
 HEARD = "jarvis.heard"
+#: A request Jarvis handed to Precursor's assistant (hybrid engine).
+DELEGATED = "jarvis.delegated"

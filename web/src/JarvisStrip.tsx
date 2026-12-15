@@ -4,6 +4,7 @@ import { EntryView } from "./Entries";
 import { JarvisMark } from "./JarvisIcon";
 import { PHASE_LABEL, orbLabel } from "./JarvisOrb";
 import { jarvis } from "./jarvisStore";
+import { assistantName } from "./names";
 import { stripEntries } from "./strip";
 import { useJarvis } from "./useJarvis";
 
@@ -16,7 +17,8 @@ const say = (text: string) => jarvis.say(text);
  * in the chat itself.
  */
 export function JarvisStrip({ conversation }: ComposerStripProps) {
-  const { live, phase, transcript } = useJarvis();
+  const { live, phase, transcript, status: jarvisStatus } = useJarvis();
+  const name = assistantName(jarvisStatus);
   if (conversation.kind !== "chat" || conversation.publicId !== live) return null;
   const now = stripEntries(transcript.entries);
   const status = transcript.tool ? orbLabel(phase, true) : PHASE_LABEL[phase];
@@ -24,8 +26,10 @@ export function JarvisStrip({ conversation }: ComposerStripProps) {
     <div className="flex flex-col gap-2 pb-2">
       <div className="flex items-center gap-1.5 text-xs text-muted">
         <JarvisMark size={13} className={transcript.tool ? "jarvis-icon-live" : ""} />
-        <span>Jarvis · {status}</span>
-        <span className="ml-auto">Ce que vous tapez va à Jarvis.</span>
+        <span>
+          {name} · {status}
+        </span>
+        <span className="ml-auto">Ce que vous tapez va à {name}.</span>
       </div>
       {now.map((entry) => (
         <EntryView key={entry.id} entry={entry} onAsk={say} />

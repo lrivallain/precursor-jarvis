@@ -4,6 +4,7 @@ import { JarvisOrb, PHASE_LABEL } from "./JarvisOrb";
 import { jarvis } from "./jarvisStore";
 import { PLUGIN_ID } from "./ids";
 import { TOOL_LABEL } from "./toolLabels";
+import { assistantName } from "./names";
 import { useJarvis } from "./useJarvis";
 
 const SIZE = 56;
@@ -15,7 +16,7 @@ const SIZE = 56;
  * action on hover; a click elsewhere on it goes back to the Jarvis section.
  */
 export function MiniOrb({ host }: { host: OverlayHost }) {
-  const { phase, live, transcript } = useJarvis();
+  const { phase, live, transcript, status: jarvisStatus } = useJarvis();
   const { pos, moved, handlers } = useDragPosition("precursor.jarvis.miniOrb", SIZE, (vp) => ({
     x: vp.width - SIZE - 96,
     y: vp.height - SIZE - 22,
@@ -37,7 +38,7 @@ export function MiniOrb({ host }: { host: OverlayHost }) {
         size={SIZE}
         label={false}
         glass={false}
-        hint={`${status}\nCliquer pour revenir à Jarvis, glisser pour déplacer`}
+        hint={`${status}\nCliquer pour revenir à ${assistantName(jarvisStatus)}, glisser pour déplacer`}
         onClick={() => host.openSection(PLUGIN_ID)}
         ignoreClick={moved}
       />

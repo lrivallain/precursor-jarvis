@@ -6,6 +6,8 @@ export interface JarvisStatus {
   problem: string | null;
   model: string;
   voice: string;
+  /** What the assistant is called (a setting; the plugin stays "Jarvis"). */
+  assistant_name?: string;
 }
 
 /** A voice session: the chat it is kept in, and when it was used. */

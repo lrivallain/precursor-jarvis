@@ -23,6 +23,8 @@ class JarvisStatus(BaseModel):
     problem: str | None = None
     model: str
     voice: str
+    #: What the assistant is called (a setting; the plugin stays "Jarvis").
+    assistant_name: str = "Jarvis"
 
 
 class HistoryLine(BaseModel):

@@ -282,7 +282,7 @@ class Relay:
             await self._delete([str(item.get("id")) for item in output if item.get("id")])
             return
         said = ""
-        called: list[str] = []
+        called: list[tuple[str, bool]] = []
         for item in output:
             if item.get("type") == "message":
                 text = _assistant_text(item)
@@ -291,15 +291,19 @@ class Relay:
             elif item.get("type") == "function_call":
                 called.append(await self._call(item))
         # A tool's result needs an answer, unless the model already spoke and
-        # the tools only changed what the page shows (a visual, suggestions).
-        if called and not (said and all(name in DISPLAY_ONLY for name in called)):
+        # the tools only changed what the page shows (a visual, suggestions), or
+        # the work answers aloud on its own (a delegation, hybrid engine).
+        if called and not all(quiet or (said and name in DISPLAY_ONLY) for name, quiet in called):
             await self.upstream.send(json.dumps({"type": "response.create"}))
         elif not called and followups.asks(said):
             self.tools.spawn(followups.propose(said, self._tell))
 
-    async def _call(self, item: dict[str, Any]) -> str:
+    async def _call(self, item: dict[str, Any]) -> tuple[str, bool]:
+        """Run one tool call; its name, and whether its work answers on its own."""
         name = str(item.get("name") or "")
         call_id = str(item.get("call_id"))
+        self.tools.call_id = call_id
+        quiet = False
         await self._tell(
             {"type": "jarvis.tool", "name": name, "call_id": call_id, "status": "running"}
         )
@@ -310,7 +314,7 @@ class Relay:
             logger.exception("Jarvis tool %s failed", name)
             output, opened = "L'outil a échoué.", None
         else:
-            output, opened = result.output, result.opened
+            output, opened, quiet = result.output, result.opened, result.quiet
         await self.upstream.send(
             json.dumps(
                 {
@@ -323,17 +327,18 @@ class Relay:
                 }
             )
         )
-        await self._tell(
-            {
-                "type": "jarvis.tool",
-                "name": name,
-                "call_id": call_id,
-                "status": "done",
-                "opened": asdict(opened) if opened else None,
-                "output": output[:_SHOWN_OUTPUT],
-            }
-        )
-        return name
+        if not quiet:  # a quiet call's work tells the page when it is done
+            await self._tell(
+                {
+                    "type": "jarvis.tool",
+                    "name": name,
+                    "call_id": call_id,
+                    "status": "done",
+                    "opened": asdict(opened) if opened else None,
+                    "output": output[:_SHOWN_OUTPUT],
+                }
+            )
+        return name, quiet
 
     async def _reply(self, text: str, trigger: str | None = None) -> None:
         if self._awaiting:
@@ -355,6 +360,10 @@ class Relay:
             await append_chat_message(
                 session, self.chat.id, role, text, kind=VOICE if role == "assistant" else HEARD
             )
+
+    async def tell(self, event: dict[str, Any]) -> None:
+        """Send ``event`` to the page (for helpers working for this relay)."""
+        await self._tell(event)
 
     async def _tell(self, event: dict[str, Any]) -> None:
         with contextlib.suppress(Exception):

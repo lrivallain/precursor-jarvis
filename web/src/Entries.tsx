@@ -75,7 +75,7 @@ function VisualCard({ visual, onAsk }: { visual: Visual; onAsk: (text: string) =
         </div>
       ) : (
         <div className="flex items-center gap-2 px-3 py-6 text-sm text-muted">
-          <Loader2 size={14} className="animate-spin" /> Jarvis prépare le visuel…
+          <Loader2 size={14} className="animate-spin" /> Le visuel se prépare…
         </div>
       )}
     </div>

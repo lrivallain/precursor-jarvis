@@ -19,6 +19,7 @@ import json
 import logging
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -26,8 +27,9 @@ import httpx
 
 from precursor.backend.services import turn, turn_lifecycle
 from precursor.plugin_api import ConversationRef, SpeechServiceAuth
+from precursor_jarvis import prefetch
 from precursor_jarvis.commands import detect
-from precursor_jarvis.kinds import HEARD
+from precursor_jarvis.kinds import DELEGATED, HEARD
 from precursor_jarvis.relay import LISTENING, PLAYBACK, SAY, Browser, Relay, Upstream
 from precursor_jarvis.tts import Sentences, synthesize
 
@@ -64,10 +66,21 @@ class _Clock:
         )
 
 
+async def _refresh() -> None:
+    await prefetch.AGENDA.load()
+
+
+#: Past this much spoken text, the rest of an answer stays on screen only.
+SPOKEN_BUDGET = 700
+_ENOUGH = "Je m'arrête là, la suite est dans la conversation."
+
+Done = Callable[[str], Awaitable[None]]
+
+
 class Speaker:
     """Runs the chat's turns and reads them out, one answer at a time."""
 
-    def __init__(self, relay: ChatVoiceRelay, auth: SpeechServiceAuth, voice: str, language: str):
+    def __init__(self, relay: Relay, auth: SpeechServiceAuth, voice: str, language: str):
         self.relay = relay
         self.auth = auth
         self.voice = voice
@@ -79,9 +92,22 @@ class Speaker:
     def busy(self) -> bool:
         return self._turn is not None and not self._turn.done()
 
-    async def answer(self, text: str, clock: _Clock) -> None:
+    async def answer(
+        self,
+        text: str,
+        clock: _Clock,
+        *,
+        kind: str = HEARD,
+        call_id: str = "",
+        on_done: Done | None = None,
+    ) -> None:
+        """A turn of the chat on ``text`` (stored under ``kind``), read out as it comes.
+
+        ``call_id``: the tool call this answers (its card on the page runs until
+        the answer is read). ``on_done`` gets the reply once read.
+        """
         await self.interrupt()
-        self._turn = asyncio.create_task(self._answer(text, clock))
+        self._turn = asyncio.create_task(self._answer(text, clock, kind, call_id, on_done))
 
     async def interrupt(self) -> None:
         """Stop reading out, and the chat's turn if it still runs."""
@@ -98,10 +124,21 @@ class Speaker:
         await self.interrupt()
         await self.client.aclose()
 
-    async def _answer(self, text: str, clock: _Clock) -> None:
+    async def _answer(
+        self, text: str, clock: _Clock, kind: str, call_id: str, on_done: Done | None
+    ) -> None:
         clock.started = time.perf_counter()
         rid, item_id = f"cv-{uuid.uuid4().hex[:12]}", f"cv-item-{uuid.uuid4().hex[:12]}"
         tell = self.relay.tell
+        if call_id:
+            await tell(
+                {
+                    "type": "jarvis.tool",
+                    "name": "ask_precursor",
+                    "call_id": call_id,
+                    "status": "running",
+                }
+            )
         await tell({"type": "response.created", "response": {"id": rid}})
         sentences: asyncio.Queue[str | None] = asyncio.Queue()
         cut = Sentences()
@@ -119,8 +156,12 @@ class Speaker:
         token = turn.TEXT_LISTENER.set(on_text)
         reply = ""
         try:
+            known = prefetch.context_block(prefetch.AGENDA.text)
+            if not prefetch.AGENDA.fresh:
+                self.relay.tools.spawn(_refresh())
+            prompt = f"{text}\n\n({known})" if known else text
             result = await turn.run_chat_turn(
-                self.relay.chat.id, text, llm_prompt=text + VOICE_HINT, message_kind=HEARD
+                self.relay.chat.id, text, llm_prompt=prompt + VOICE_HINT, message_kind=kind
             )
             reply = result.reply or ""
             if result.awaiting_approval:
@@ -140,10 +181,28 @@ class Speaker:
                 {"type": "response.audio_transcript.done", "item_id": item_id, "transcript": reply}
             )
             await tell({"type": "response.done", "response": {"id": rid, "output": []}})
+            if call_id:
+                await tell(
+                    {
+                        "type": "jarvis.tool",
+                        "name": "ask_precursor",
+                        "call_id": call_id,
+                        "status": "done",
+                        "output": reply[:4000],
+                    }
+                )
             logger.info("Jarvis chat voice latency: %s", clock.report())
+        if on_done is not None and reply:
+            await on_done(reply)
 
     async def _speak(self, sentences: asyncio.Queue[str | None], rid: str, clock: _Clock) -> None:
+        spoken = 0
         while (sentence := await sentences.get()) is not None:
+            if spoken >= SPOKEN_BUDGET:
+                continue  # drained: the rest is on screen
+            spoken += len(sentence)
+            if spoken >= SPOKEN_BUDGET:
+                sentence = f"{sentence} {_ENOUGH}"
             self.relay.echo.heard(sentence + " ")
             try:
                 async for chunk in synthesize(
@@ -175,9 +234,6 @@ class ChatVoiceRelay(Relay):
         super().__init__(browser, upstream, chat, turn_detection)
         self.speaker = Speaker(self, auth, voice, language)
         self._spoken_at: float | None = None
-
-    async def tell(self, event: dict[str, Any]) -> None:
-        await self._tell(event)
 
     async def run(self) -> None:
         try:
@@ -235,3 +291,79 @@ class ChatVoiceRelay(Relay):
         """Typed text, a suggestion or a canvas's ask: a turn of the chat, read out."""
         if text.strip():
             await self.speaker.answer(text.strip(), _Clock())
+
+
+class HybridRelay(Relay):
+    """Voice Live's realtime model up front, Precursor's chat behind it.
+
+    The realtime model answers what it can at once (small talk, what its
+    instructions already hold, like the agenda read ahead) and says what it is
+    about to do. A request needing the user's data or tools (``ask_precursor``)
+    becomes a turn of the session chat, its model and tools, read out by
+    Jarvis as it is written, in the same voice; the realtime model is then told
+    what was answered, for what comes next.
+    """
+
+    def __init__(
+        self,
+        browser: Browser,
+        upstream: Upstream,
+        chat: ConversationRef,
+        turn_detection: dict[str, Any] | None,
+        *,
+        auth: SpeechServiceAuth,
+        voice: str,
+        language: str,
+    ) -> None:
+        super().__init__(browser, upstream, chat, turn_detection)
+        self.speaker = Speaker(self, auth, voice, language)
+        self.tools.delegate = self._delegate
+
+    async def run(self) -> None:
+        try:
+            await super().run()
+        finally:
+            await self.speaker.close()
+
+    async def _delegate(self, request: str, call_id: str) -> None:
+        await self.speaker.answer(
+            request, _Clock(), kind=DELEGATED, call_id=call_id, on_done=self._answered
+        )
+
+    async def _answered(self, reply: str) -> None:
+        """Tell the realtime model what Precursor said aloud, without asking it to speak."""
+        note = (
+            f"Precursor a répondu, et c'est déjà lu à voix haute à l'utilisateur : {reply[:3000]}"
+        )
+        item = {
+            "type": "message",
+            "role": "system",
+            "content": [{"type": "input_text", "text": note}],
+        }
+        await self.upstream.send(json.dumps({"type": "conversation.item.create", "item": item}))
+
+    async def _up(self) -> None:
+        # The page's "cut Jarvis off" also stops a delegation being read out.
+        while True:
+            raw = await self.browser.receive_text()
+            try:
+                event = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            kind = event.get("type")
+            if kind == "response.cancel":
+                await self.speaker.interrupt()
+            if kind in ("input_audio_buffer.append", "input_audio_buffer.clear", "response.cancel"):
+                await self.upstream.send(raw)
+            elif kind == SAY:
+                await self.say(str(event.get("text") or ""))
+            elif kind == PLAYBACK:
+                self.echo.playback(bool(event.get("playing")))
+            elif kind == LISTENING:
+                await self._set_paused(not event.get("on"))
+
+    async def _transcribed(self, item_id: str, transcript: str) -> None:
+        await super()._transcribed(item_id, transcript)
+        # The user spoke over a delegation being read (not its echo): stop it.
+        if (self.speaker.busy and item_id not in self._echoes) or detect(transcript) == "stop":
+            await self.speaker.interrupt()

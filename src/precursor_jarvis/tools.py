@@ -7,7 +7,7 @@ import json
 import logging
 import re
 import uuid
-from collections.abc import Coroutine
+from collections.abc import Callable, Coroutine
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -48,6 +48,11 @@ class ToolContext:
     chat: ConversationRef
     tell: Tell
     background: set[asyncio.Task[None]] = field(default_factory=set)
+    #: Hybrid engine: hands a request to the session chat, which answers aloud
+    #: itself (request, the tool call's id). None: ask_precursor waits for the reply.
+    delegate: Callable[[str, str], Coroutine[Any, Any, None]] | None = None
+    #: The tool call being run (set by the relay before each call).
+    call_id: str = ""
 
     def spawn(self, work: Coroutine[Any, Any, None]) -> None:
         """Run `work` after the call returns, keeping a reference until it ends."""
@@ -62,6 +67,9 @@ class ToolResult:
 
     output: str
     opened: ConversationRef | None = None
+    #: The work goes on after the call returns and ends on its own (a delegation
+    #: answered aloud): the model must not answer this result.
+    quiet: bool = False
 
 
 def conversation_id(value: Any) -> str | None:
@@ -160,11 +168,21 @@ _FOR_VOICE = (
 )
 
 
+#: What the realtime model reads back when Precursor answers aloud itself.
+ANSWERED_ALOUD = (
+    "Precursor s'en occupe et répondra lui-même à voix haute dans un instant. Ne dis "
+    "rien de plus maintenant, et ne répète pas sa réponse ensuite."
+)
+
+
 async def _ask(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
     """A turn of Precursor's assistant in Jarvis's own chat, with the user's MCP servers."""
     request = str(args.get("request", "")).strip()
     if not request:
         return ToolResult("Il faut la demande à transmettre.")
+    if ctx.delegate is not None:
+        ctx.spawn(ctx.delegate(request, ctx.call_id))
+        return ToolResult(ANSWERED_ALOUD, quiet=True)
     try:
         answer = await ask_assistant(ctx.chat.id, request + _FOR_VOICE, timeout=_ASK_TIMEOUT)
     except PluginConversationError as exc:

@@ -32,8 +32,15 @@ class JarvisSettings(BaseModel):
     #: Appended to Jarvis's own instructions.
     extra_instructions: str = ""
     #: Who answers: Voice Live's realtime model (fast, delegates to Precursor for
-    #: tools), or the session chat's own model, read out by Jarvis (PROTOTYPE).
-    engine: Literal["realtime", "chat"] = "realtime"
+    #: tools and speaks its reply), hybrid (the realtime model up front, the
+    #: session chat answering delegations aloud itself), or the session chat's
+    #: own model for everything, read out by Jarvis (PROTOTYPES).
+    engine: Literal["realtime", "hybrid", "chat"] = "realtime"
+    #: The model of the session chat's turns, "provider/model[/effort]" (empty:
+    #: the app's default). A fast one keeps spoken answers quick.
+    chat_model: str = ""
+    #: What the assistant is called (the plugin stays "Jarvis").
+    assistant_name: str = Field(default="Jarvis", min_length=1, max_length=40)
 
 
 async def load_settings(session: AsyncSession) -> JarvisSettings:

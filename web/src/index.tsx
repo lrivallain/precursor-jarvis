@@ -9,7 +9,9 @@ import { JarvisIcon, JarvisMark } from "./JarvisIcon";
 import { JarvisMain } from "./JarvisMain";
 import { JarvisSidebar } from "./JarvisSidebar";
 import { JarvisStrip, sendToJarvis } from "./JarvisStrip";
-import { HEARD, VOICE } from "./kinds";
+import { jarvis } from "./jarvisStore";
+import { DELEGATED, HEARD, VOICE } from "./kinds";
+import { assistantName } from "./names";
 import { JarvisSettingsPage } from "./SettingsPage";
 import { MiniOrb } from "./MiniOrb";
 import { PLUGIN_ID } from "./ids";
@@ -52,6 +54,17 @@ registerSettingsPage({
 // overlay), keeps its own transcript (no ChatView) and its lines read as the
 // assistant's (no message kinds).
 host.registerOverlay?.({ id: PLUGIN_ID, Component: MiniOrb });
-host.registerMessageKind?.(VOICE, { label: "Jarvis", icon: JarvisMark });
-host.registerMessageKind?.(HEARD, { label: "Vous, à Jarvis" });
+/** Who said a session's lines, under the assistant's current name. */
+function registerKinds(name: string): void {
+  host.registerMessageKind?.(VOICE, { label: name, icon: JarvisMark });
+  host.registerMessageKind?.(HEARD, { label: `Vous, à ${name}` });
+  host.registerMessageKind?.(DELEGATED, { label: `${name} → Precursor`, icon: JarvisMark });
+}
+let named = "";
+const nameKinds = () => {
+  const name = assistantName(jarvis.getSnapshot().status);
+  if (name !== named) registerKinds((named = name));
+};
+nameKinds();
+jarvis.subscribe(nameKinds);
 host.registerComposerPlugin?.({ id: PLUGIN_ID, Strip: JarvisStrip, onSend: sendToJarvis });

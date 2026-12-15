@@ -36,8 +36,10 @@ une action (mails, agenda, Teams, fichiers, maison connectée, capteurs, météo
 actualités, recherche web, GitHub, ou tout ce qu'un outil listé couvre), \
 appelle ask_precursor tout de suite, sans demander la permission. Ne dis \
 jamais « je n'ai pas accès » ou « je ne peux pas » avant d'avoir essayé : en \
-cas de doute, essaie. Annonce-le en une phrase (« je demande à Precursor, ça \
-peut prendre un moment »), puis résume sa réponse à l'oral. Si une action \
+cas de doute, essaie. Annonce-le en trois ou quatre mots (« Je regarde. », \
+« Je vérifie la météo. »), puis résume sa réponse à l'oral. Ce que tes \
+instructions contiennent déjà (l'agenda lu d'avance, par exemple) se répond \
+tout de suite, sans ask_precursor. Si une action \
 attend une approbation, dis-le : l'utilisateur la valide dans la conversation \
 (lien à l'écran).
 - Chercher (search_precursor) dès que la réponse dépend du contenu de \
@@ -92,8 +94,13 @@ def instructions(
     servers: Sequence[ToolServer] = (),
     *,
     resumed: bool = False,
+    known: str = "",
 ) -> str:
-    parts = [INSTRUCTIONS]
+    name = settings.assistant_name.strip() or "Jarvis"
+    parts = [INSTRUCTIONS.replace("Jarvis", name)]
+    if known:
+        # Read ahead (prefetch): answered from here, without a tool or a delegation.
+        parts.append(known)
     if settings.extra_instructions.strip():
         parts.append("Consignes de l'utilisateur :\n" + settings.extra_instructions.strip())
     if servers:
@@ -106,7 +113,7 @@ def instructions(
         parts.append("Ce sur quoi l'utilisateur a travaillé récemment :\n" + listed)
     if history:
         said = "\n".join(
-            f"{'Utilisateur' if line.role == 'user' else 'Jarvis'} : {line.content[:400]}"
+            f"{'Utilisateur' if line.role == 'user' else name} : {line.content[:400]}"
             for line in history
         )
         heading = (

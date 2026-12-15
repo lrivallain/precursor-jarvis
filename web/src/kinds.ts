@@ -4,3 +4,5 @@
 export const VOICE = "jarvis.voice";
 /** What the user said aloud, or typed to Jarvis. */
 export const HEARD = "jarvis.heard";
+/** A request Jarvis handed to Precursor's assistant. */
+export const DELEGATED = "jarvis.delegated";

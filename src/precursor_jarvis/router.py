@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import logging
+from collections.abc import Callable
 from dataclasses import asdict
 
 import websockets
@@ -26,8 +28,8 @@ from precursor.plugin_api import (
     resolve_speech_service_auth,
     tool_servers,
 )
-from precursor_jarvis import sessions
-from precursor_jarvis.chat_voice import ChatVoiceRelay
+from precursor_jarvis import prefetch, sessions
+from precursor_jarvis.chat_voice import ChatVoiceRelay, HybridRelay
 from precursor_jarvis.config import PLUGIN_ID, load_settings
 from precursor_jarvis.relay import Relay, voice_live_url
 from precursor_jarvis.schemas import (
@@ -72,7 +74,11 @@ async def jarvis_status(session: AsyncSession = Depends(get_session)) -> JarvisS
     except Exception as exc:  # the Azure CLI may be missing or signed out
         problem = f"Azure sign-in failed: {exc}"
     return JarvisStatus(
-        ready=problem is None, problem=problem, model=settings.model, voice=settings.voice
+        ready=problem is None,
+        problem=problem,
+        model=settings.model,
+        voice=settings.voice,
+        assistant_name=settings.assistant_name,
     )
 
 
@@ -135,11 +141,16 @@ async def _open_session(
         except Exception as exc:  # SpeechAuthError, or the Azure CLI failing
             await _fail(browser, str(exc))
             return None
-        chat, resumed = await sessions.open_session(session, resume)
+        chat, resumed = await sessions.open_session(session, resume, settings.assistant_name)
+        await sessions.use_model(session, chat, settings.chat_model)
         recent = await recent_conversations(session, limit=8, exclude_chat_id=chat.id)
         lines = await sessions.previous_lines(session, chat, resumed, _HISTORY_IN_PROMPT)
         servers = await tool_servers(session)
     language = settings.language or auth.language
+    # Read the agenda while Voice Live connects; a session never waits long for it.
+    reading = asyncio.create_task(prefetch.AGENDA.load())
+    _background.add(warming := asyncio.create_task(prefetch.warm_tools()))
+    warming.add_done_callback(_background.discard)
     try:
         upstream = await websockets.connect(
             voice_live_url(auth.host, settings.model),
@@ -152,7 +163,13 @@ async def _open_session(
         await _fail(browser, f"Could not reach Voice Live: {exc}")
         await sessions.close_session(chat)
         return None
-    text = instructions(settings, recent, lines, servers, resumed=resumed)
+    try:
+        agenda = await asyncio.wait_for(asyncio.shield(reading), timeout=3)
+    except TimeoutError:
+        agenda = prefetch.AGENDA.text
+    text = instructions(
+        settings, recent, lines, servers, resumed=resumed, known=prefetch.context_block(agenda)
+    )
     config = session_config(settings, text, language)
     await upstream.send(json.dumps({"type": "session.update", "session": config}))
     ready = {
@@ -162,8 +179,32 @@ async def _open_session(
         "engine": settings.engine,
     }
     await browser.send_text(json.dumps(ready))
-    if settings.engine == "chat":
-        relay: Relay = ChatVoiceRelay(
+    if not agenda and settings.engine != "chat":
+        # Read too late for the first instructions: hand it over once it is there.
+        def later(agenda: str) -> str:
+            return instructions(
+                settings,
+                recent,
+                lines,
+                servers,
+                resumed=resumed,
+                known=prefetch.context_block(agenda),
+            )
+
+        _background.add(late := asyncio.create_task(_late_agenda(upstream, reading, later)))
+        late.add_done_callback(_background.discard)
+    if settings.engine == "hybrid":
+        relay: Relay = HybridRelay(
+            browser,
+            upstream,
+            chat,
+            config["turn_detection"],
+            auth=auth,
+            voice=settings.voice,
+            language=language,
+        )
+    elif settings.engine == "chat":
+        relay = ChatVoiceRelay(
             browser,
             upstream,
             chat,
@@ -175,6 +216,23 @@ async def _open_session(
     else:
         relay = Relay(browser, upstream, chat, config["turn_detection"])
     return upstream, chat, relay
+
+
+#: Work a session starts and doesn't wait for (warming the tool servers).
+_background: set[asyncio.Task[None]] = set()
+
+
+async def _late_agenda(
+    upstream: websockets.ClientConnection,
+    reading: asyncio.Task[str],
+    build: Callable[[str], str],
+) -> None:
+    """Give the realtime model the agenda read after the session started."""
+    with contextlib.suppress(Exception):
+        agenda = await reading
+        if agenda:
+            update = {"type": "session.update", "session": {"instructions": build(agenda)}}
+            await upstream.send(json.dumps(update))
 
 
 async def _fail(browser: WebSocket, message: str) -> None:

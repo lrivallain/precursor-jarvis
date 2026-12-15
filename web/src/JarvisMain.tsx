@@ -137,7 +137,7 @@ function LegacyTranscript({ host, current }: { host: SectionHost; current: boole
 }
 
 const ORB_HINT = {
-  idle: "Parler à Jarvis (nouvelle session)",
+  idle: "Parler (nouvelle session)",
   paused: "Reprendre l'écoute",
   live: "Mettre l'écoute en pause",
 } as const;
