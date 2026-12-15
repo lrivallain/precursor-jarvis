@@ -55,3 +55,44 @@ def test_the_user_talking_over_jarvis_is_kept() -> None:
     guard.playback(True)
     guard.speech_started("u1")
     assert not guard.is_echo("u1", "Attends, ajoute plutôt un VPN de secours")
+
+
+def test_an_approximate_transcription_of_jarvis_is_still_its_echo() -> None:
+    guard = EchoGuard(Clock())
+    guard.heard("Je dirais que je suis d'humeur… servile, avec une pointe de malice.")
+    guard.playback(True)
+    guard.speech_started("u1")
+    assert guard.is_echo("u1", "On dirait que je suis d'humeur.")
+
+
+def test_a_word_or_two_over_jarvis_is_a_fragment_unless_a_command() -> None:
+    guard = EchoGuard(Clock())
+    guard.heard("Je me porte comme un charme.")
+    guard.speech_started("u1", responding=True)
+    guard.speech_started("u2", responding=True)
+    assert guard.is_echo("u1", "Tu es.")
+    assert not guard.is_echo("u2", "Stop.", command=True)
+
+
+def test_a_quick_answer_is_kept() -> None:
+    clock = Clock()
+    guard = EchoGuard(clock)
+    guard.heard("Tu veux que je creuse ?")
+    guard.playback(True)
+    guard.speech_started("u1")
+    guard.playback(False)
+    clock.t += 0.5
+    guard.speech_started("u2")
+    assert not guard.is_echo("u1", "Oui.")
+    assert not guard.is_echo("u2", "Vas-y.")
+
+
+def test_a_short_turn_after_jarvis_stopped_is_not_a_fragment() -> None:
+    clock = Clock()
+    guard = EchoGuard(clock)
+    guard.heard("Je regarde ça.")
+    guard.playback(True)
+    guard.playback(False)
+    clock.t += 0.5
+    guard.speech_started("u1")
+    assert not guard.is_echo("u1", "Et Lyon ?")

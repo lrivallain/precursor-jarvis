@@ -321,3 +321,42 @@ async def test_a_reply_started_while_paused_is_cancelled(chat: ConversationRef) 
     await relay.handle({"type": "input_audio_buffer.committed", "item_id": "u1"})
     await relay.handle({"type": "response.created", "response": {"id": "r1"}})
     assert upstream.sent[0] == {"type": "response.cancel"}
+
+
+async def test_a_command_heard_before_its_reply_starts_still_cancels_it(
+    chat: ConversationRef,
+) -> None:
+    upstream = FakeUpstream()
+    relay = Relay(FakeBrowser(), upstream, chat, {"type": "azure_semantic_vad"})
+    await _turn(relay, "u1", "Mets en pause.")
+    await relay.handle({"type": "response.created", "response": {"id": "r1"}})
+    await relay.handle(
+        {"type": "response.done", "response": {"id": "r1", "output": [_spoken("D'accord.")]}}
+    )
+    assert {"type": "response.cancel"} in upstream.sent
+    assert await _lines(chat) == []
+
+
+async def test_a_reply_announced_before_its_turn_is_tied_to_it(chat: ConversationRef) -> None:
+    upstream = FakeUpstream()
+    relay = Relay(FakeBrowser(), upstream, chat, {"type": "azure_semantic_vad"})
+    await relay.handle({"type": "response.created", "response": {"id": "r1"}})
+    await _turn(relay, "u1", "Pause.")
+    await relay.handle(
+        {
+            "type": "response.done",
+            "response": {"id": "r1", "output": [_spoken("On fait une pause.")]},
+        }
+    )
+    assert {"type": "response.cancel"} in upstream.sent
+    assert await _lines(chat) == []
+
+
+async def test_a_word_heard_while_jarvis_answers_is_taken_for_its_echo(
+    chat: ConversationRef,
+) -> None:
+    relay = Relay(FakeBrowser(), FakeUpstream(), chat)
+    await relay.handle({"type": "response.created", "response": {"id": "r0"}})
+    await relay.handle({"type": "input_audio_buffer.speech_started", "item_id": "u1"})
+    await _turn(relay, "u1", "Tu es.")
+    assert await _lines(chat) == []

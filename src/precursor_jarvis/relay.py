@@ -166,10 +166,9 @@ class Relay:
         elif kind == "response.audio_transcript.delta":
             self.echo.heard(str(event.get("delta") or ""))
         elif kind == "input_audio_buffer.speech_started":
-            self.echo.speech_started(str(event.get("item_id")))
+            self.echo.speech_started(str(event.get("item_id")), responding=self._active is not None)
         elif kind == "input_audio_buffer.committed":
-            self._last_turn = str(event.get("item_id"))
-            self._awaiting.add(self._last_turn)
+            await self._committed(str(event.get("item_id")))
         elif kind == "conversation.item.input_audio_transcription.completed":
             await self._transcribed(str(event.get("item_id")), str(event.get("transcript") or ""))
         elif kind == "conversation.item.input_audio_transcription.failed":
@@ -182,20 +181,35 @@ class Relay:
         elif kind == "error":
             logger.warning("Voice Live error: %s", event.get("error"))
 
+    async def _committed(self, item_id: str) -> None:
+        self._awaiting.add(item_id)
+        if self._active is not None and self._active not in self._trigger:
+            # The service may announce the answer a moment before the turn it answers.
+            await self._link(self._active, item_id)
+        else:
+            self._last_turn = item_id
+
     async def _response_created(self, response: dict[str, Any]) -> None:
         rid = str(response.get("id"))
         self._active = rid
         if self._last_turn:
-            self._trigger[rid] = self._last_turn
-            self._last_turn = None
-            if self.paused:
-                await self._drop_turn(self._trigger[rid], "paused")
+            item_id, self._last_turn = self._last_turn, None
+            await self._link(rid, item_id)
+
+    async def _link(self, rid: str, item_id: str) -> None:
+        """`rid` answers `item_id`: cancel it if that turn was not for the model."""
+        self._trigger[rid] = item_id
+        if item_id in self._echoes:
+            await self._drop_turn(item_id, "dropped")
+        elif self.paused:
+            await self._drop_turn(item_id, "paused")
 
     async def _transcribed(self, item_id: str, transcript: str) -> None:
         self._awaiting.discard(item_id)
-        if self.echo.is_echo(item_id, transcript):
+        command = detect(transcript)
+        if self.echo.is_echo(item_id, transcript, command=command is not None):
             await self._drop_turn(item_id, "echo")
-        elif (command := detect(transcript)) is not None:
+        elif command is not None:
             await self._drop_turn(item_id, "command")
             await self._command(command)
         elif self.paused:
@@ -227,17 +241,19 @@ class Relay:
     async def _drop_turn(self, item_id: str, reason: str) -> None:
         """Forget a turn that was not for the model (Jarvis's own echo, a
         command, talk while paused), and the reply it got."""
-        if item_id in self._echoes:
-            return
-        if reason == "echo":
-            logger.info("Jarvis heard itself; dropping turn %s", item_id)
+        first = item_id not in self._echoes
         self._echoes.add(item_id)
         self._held = [(t, text) for t, text in self._held if t != item_id]
         rid = next((r for r, t in self._trigger.items() if t == item_id), None)
         cancelled = rid is not None and rid == self._active
         if cancelled:
             await self.upstream.send(json.dumps({"type": "response.cancel"}))
-        await self._delete([item_id])
+        elif not first:
+            return
+        if first:
+            if reason == "echo":
+                logger.info("Jarvis heard itself; dropping turn %s", item_id)
+            await self._delete([item_id])
         await self._tell(
             {
                 "type": "jarvis.echo",

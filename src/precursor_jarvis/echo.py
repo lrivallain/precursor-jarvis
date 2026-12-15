@@ -1,9 +1,11 @@
 """Tell Jarvis's own voice, picked up by the microphone, from the user's.
 
-The browser's echo cancellation does most of the work; this is the safety
-net for what leaks through on speakers. A user turn is a suspect only when it
-started while Jarvis was heard (or just after), and it is an echo when most of
-it repeats what Jarvis just said.
+The browser's echo cancellation and the page's barge-in gate do most of the
+work; this is the safety net for what leaks through on speakers. A user turn
+is a suspect only when it started while Jarvis was heard or answering (or just
+after). A suspect is an echo when most of it repeats what Jarvis just said, as
+one stretch or word by word (the transcription of an echo is approximate), or
+when it is only a word or two: a fragment of Jarvis, mangled.
 """
 
 from __future__ import annotations
@@ -20,8 +22,35 @@ _TAIL_S = 1.5
 _KEEP = 1200
 #: Shorter turns are never dropped: too little to compare.
 _MIN_CHARS = 8
-#: The share of the turn that must repeat Jarvis, as one run of text.
+#: The share of the turn that must repeat Jarvis, as one run of text or in words.
 _RATIO = 0.6
+#: Words this long carry the meaning; shorter ones are in every sentence.
+_WORD = 4
+#: A suspect this short (in words), started while Jarvis talked, is taken for
+#: a fragment of Jarvis, unless it is a short answer the user would give.
+_FRAGMENT_WORDS = 2
+_ANSWERS = frozenset(
+    [
+        "oui",
+        "non",
+        "ouais",
+        "si",
+        "ok",
+        "okay",
+        "d",
+        "accord",
+        "merci",
+        "vas",
+        "y",
+        "parfait",
+        "exactement",
+        "voila",
+        "bien",
+        "sur",
+        "yes",
+        "no",
+    ]
+)
 
 _NOT_WORD = re.compile(r"[^a-z0-9]+")
 
@@ -39,7 +68,16 @@ def repeats(turn: str, spoken: str) -> bool:
     match = SequenceMatcher(None, turn, spoken, autojunk=False).find_longest_match(
         0, len(turn), 0, len(spoken)
     )
-    return match.size / len(turn) >= _RATIO
+    return match.size / len(turn) >= _RATIO or shares_words(turn, spoken)
+
+
+def shares_words(turn: str, spoken: str) -> bool:
+    """Whether most of `turn`'s meaningful words were just said by Jarvis."""
+    words = [w for w in turn.split() if len(w) >= _WORD]
+    if len(words) < 2:
+        return False
+    said = {w for w in spoken.split() if len(w) >= _WORD}
+    return sum(w in said for w in words) / len(words) >= _RATIO
 
 
 class EchoGuard:
@@ -49,6 +87,8 @@ class EchoGuard:
         self._playing = False
         self._stopped_at = float("-inf")
         self._suspects: set[str] = set()
+        # Suspects that started while Jarvis was talking, not in its tail.
+        self._over: set[str] = set()
 
     def heard(self, text: str) -> None:
         """Jarvis said `text` (a transcript delta)."""
@@ -59,12 +99,27 @@ class EchoGuard:
             self._stopped_at = self._now()
         self._playing = playing
 
-    def speech_started(self, item_id: str) -> None:
-        if self._playing or self._now() - self._stopped_at < _TAIL_S:
+    def speech_started(self, item_id: str, *, responding: bool = False) -> None:
+        """A user turn starts; `responding`: Jarvis is generating an answer."""
+        if responding or self._playing:
+            self._over.add(item_id)
+        if item_id in self._over or self._now() - self._stopped_at < _TAIL_S:
             self._suspects.add(item_id)
 
-    def is_echo(self, item_id: str, transcript: str) -> bool:
+    def is_echo(self, item_id: str, transcript: str, *, command: bool = False) -> bool:
+        """Whether a turn is Jarvis heard back; a `command` is never a mere fragment."""
         if item_id not in self._suspects:
             return False
         self._suspects.discard(item_id)
-        return repeats(normalize(transcript), self._spoken)
+        over = item_id in self._over
+        self._over.discard(item_id)
+        turn = normalize(transcript)
+        if over and not command and is_fragment(turn):
+            return True
+        return repeats(turn, self._spoken)
+
+
+def is_fragment(turn: str) -> bool:
+    """A word or two that is no answer: what an echo's transcription looks like."""
+    words = turn.split()
+    return 0 < len(words) <= _FRAGMENT_WORDS and not all(w in _ANSWERS for w in words)

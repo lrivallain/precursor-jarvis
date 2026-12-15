@@ -7,6 +7,7 @@
  * starts talking (barge-in; the service truncates its own side).
  */
 
+import { BargeGate } from "./bargeGate";
 import { echoCancelledOutput, type Output } from "./loopback";
 import { CAPTURE_WORKLET, SAMPLE_RATE, fromBase64, pcm16ToFloat, toBase64 } from "./pcm";
 
@@ -45,6 +46,7 @@ export class VoiceSession {
   private playing = false;
   private playHead = 0;
   private sources = new Set<AudioBufferSourceNode>();
+  private gate = new BargeGate();
 
   /** `resuming`: the public id of a past session to continue, else a new one starts. */
   constructor(
@@ -79,8 +81,10 @@ export class VoiceSession {
       if (this.ws === ws) this.stop();
     };
     this.node.port.onmessage = (e: MessageEvent<ArrayBuffer>) => {
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: "input_audio_buffer.append", audio: toBase64(e.data) }));
+      if (ws.readyState !== WebSocket.OPEN) return;
+      // While Jarvis is heard, only the user's voice over it gets through (see bargeGate).
+      for (const frame of this.gate.push(new Int16Array(e.data), this.playing, performance.now())) {
+        ws.send(JSON.stringify({ type: "input_audio_buffer.append", audio: toBase64(frame.buffer as ArrayBuffer) }));
       }
     };
   }
