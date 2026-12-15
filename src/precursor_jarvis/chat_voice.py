@@ -67,6 +67,12 @@ class _Clock:
         )
 
 
+def streams_turns() -> bool:
+    """Whether this Precursor lets a caller hear a headless turn's text (the hook
+    the chat and hybrid engines need; local and unmerged for now)."""
+    return hasattr(turn, "TEXT_LISTENER") and hasattr(turn, "SKIP_SERVERS")
+
+
 async def _refresh() -> None:
     await prefetch.AGENDA.load()
 

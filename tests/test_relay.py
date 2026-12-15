@@ -360,3 +360,33 @@ async def test_a_word_heard_while_jarvis_answers_is_taken_for_its_echo(
     await relay.handle({"type": "input_audio_buffer.speech_started", "item_id": "u1"})
     await _turn(relay, "u1", "Tu es.")
     assert await _lines(chat) == []
+
+
+async def test_a_delegation_answered_aloud_asks_for_no_new_answer(
+    chat: ConversationRef,
+) -> None:
+    """Hybrid engine: ask_precursor hands the request over and returns at once."""
+    upstream = FakeUpstream()
+    relay = Relay(FakeBrowser(), upstream, chat)
+    handed: list[tuple[str, str]] = []
+
+    async def delegate(request: str, call_id: str) -> None:
+        handed.append((request, call_id))
+
+    relay.tools.delegate = delegate
+    call = {
+        "type": "function_call",
+        "name": "ask_precursor",
+        "call_id": "c7",
+        "arguments": json.dumps({"request": "La météo à Lyon"}),
+    }
+    await relay.handle(
+        {"type": "response.done", "response": {"output": [_spoken("Je regarde."), call]}}
+    )
+    await asyncio.gather(*relay.tools.background)
+    assert handed == [("La météo à Lyon", "c7")]
+    assert {"type": "response.create"} not in upstream.sent
+    outputs = [
+        e["item"]["output"] for e in upstream.sent if e.get("type") == "conversation.item.create"
+    ]
+    assert outputs and "répondra lui-même à voix haute" in outputs[0]

@@ -29,7 +29,7 @@ from precursor.plugin_api import (
     tool_servers,
 )
 from precursor_jarvis import prefetch, sessions
-from precursor_jarvis.chat_voice import ChatVoiceRelay, HybridRelay
+from precursor_jarvis.chat_voice import ChatVoiceRelay, HybridRelay, streams_turns
 from precursor_jarvis.config import PLUGIN_ID, load_settings, skipped_servers
 from precursor_jarvis.relay import Relay, voice_live_url
 from precursor_jarvis.schemas import (
@@ -164,7 +164,8 @@ async def _open_session(
         await sessions.close_session(chat)
         return None
     try:
-        agenda = await asyncio.wait_for(asyncio.shield(reading), timeout=3)
+        # Already read (cached) or quick: in the first instructions; else sent later.
+        agenda = await asyncio.wait_for(asyncio.shield(reading), timeout=1)
     except TimeoutError:
         agenda = prefetch.AGENDA.text
     text = instructions(
@@ -193,7 +194,13 @@ async def _open_session(
 
         _background.add(late := asyncio.create_task(_late_agenda(upstream, reading, later)))
         late.add_done_callback(_background.discard)
-    if settings.engine == "hybrid":
+    engine = settings.engine
+    if engine != "realtime" and not streams_turns():
+        logger.warning(
+            "Jarvis: this Precursor can't stream a turn's text; using the realtime engine"
+        )
+        engine = "realtime"
+    if engine == "hybrid":
         relay: Relay = HybridRelay(
             browser,
             upstream,
@@ -204,7 +211,7 @@ async def _open_session(
             language=language,
             skip=skipped_servers(settings),
         )
-    elif settings.engine == "chat":
+    elif engine == "chat":
         relay = ChatVoiceRelay(
             browser,
             upstream,
