@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { apiErrorMessage } from "@precursor/host";
 import { jarvisApi, type JarvisStatus } from "./api";
-import { EMPTY, reduce, type Line } from "./transcript";
+import { EMPTY, fromHistory, reduce, type Entry } from "./transcript";
 import { VoiceSession, type VoiceEvent } from "./voiceSession";
 
 export type Phase = "idle" | "connecting" | "listening" | "hearing" | "thinking" | "speaking";
@@ -24,7 +24,7 @@ function nextPhase(phase: Phase, ev: VoiceEvent): Phase {
 
 export function useJarvis() {
   const [status, setStatus] = useState<JarvisStatus | null>(null);
-  const [earlier, setEarlier] = useState<Line[]>([]);
+  const [earlier, setEarlier] = useState<Entry[]>([]);
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
   const [transcript, dispatch] = useReducer(reduce, EMPTY);
@@ -34,7 +34,7 @@ export function useJarvis() {
     try {
       const [s, lines] = await Promise.all([jarvisApi.status(), jarvisApi.history(20)]);
       setStatus(s);
-      setEarlier(lines.map((l, i) => ({ id: `h-${i}`, role: l.role, text: l.content })));
+      setEarlier(lines.map((l, i) => fromHistory(`h-${i}`, l.role, l.content)));
     } catch (e) {
       setError(apiErrorMessage(e, "Jarvis is unavailable."));
     }
@@ -62,6 +62,7 @@ export function useJarvis() {
       onSpeaking: (speaking) => setPhase((p) => (speaking ? "speaking" : p === "speaking" ? "listening" : p)),
       onClosed: () => {
         session.current = null;
+        dispatch({ type: "jarvis.closed" });
         setPhase("idle");
       },
     });
@@ -76,6 +77,10 @@ export function useJarvis() {
 
   const stop = useCallback(() => session.current?.stop(), []);
   const interrupt = useCallback(() => session.current?.interrupt(), []);
+  const say = useCallback((text: string) => {
+    const clean = text.trim();
+    if (clean && session.current?.say(clean)) dispatch({ type: "jarvis.said", text: clean });
+  }, []);
 
-  return { status, earlier, phase, error, transcript, start, stop, interrupt, refresh };
+  return { status, earlier, phase, error, transcript, start, stop, interrupt, say, refresh };
 }

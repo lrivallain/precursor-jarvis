@@ -9,15 +9,23 @@ on Azure Voice Live.
 - **Remembers.** Every exchange is stored in a regular "Jarvis" chat, and the
   last ones (plus what you worked on recently) seed each new session.
 - **Knows your work.** It searches your topics, chats and agents with
-  Precursor IQ.
+  Precursor IQ (the hits show up as clickable sources) and reads a
+  conversation before talking about it.
 - **Hands off.** Ask it to dig into something and it starts a topic, chat or
-  agent with a proper brief; the conversation shows up as a link.
+  agent with a proper brief, or sends a follow-up to one that exists; the
+  conversation shows up as a link.
+- **Shows, too.** When seeing helps (figures, steps, a comparison) it draws a
+  small HTML canvas next to its answer, kept in the Jarvis chat's canvases.
+- **Suggests where to go next**, as buttons, when its answer offers options;
+  a click says it for you.
 
 ## Requirements
 
 - A Precursor host whose `precursor.plugin_api` has the conversation and Speech
-  helpers (`ensure_chat`, `resolve_speech_service_auth`, …): host `main` after
-  the "plugins can own conversations" change.
+  helpers (`ensure_chat`, `resolve_speech_service_auth`, `search_hits`,
+  `write_html_canvas`, …): host `main` after the "plugins can own
+  conversations" and "plugins can read, continue and illustrate conversations"
+  changes.
 - An Azure AI Speech (or Foundry) resource in Settings → Speech-to-text, with a
   custom-domain endpoint. With the Azure CLI sign-in, the account needs the
   *Cognitive Services User* role on it.

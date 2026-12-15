@@ -1,27 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY, reduce } from "./transcript";
+import { EMPTY, conversationIdIn, fromHistory, reduce } from "./transcript";
 
 describe("transcript", () => {
   it("folds deltas into one live line, then settles it", () => {
     let s = reduce(EMPTY, { type: "response.audio_transcript.delta", item_id: "1", delta: "Bon" });
     s = reduce(s, { type: "response.audio_transcript.delta", item_id: "1", delta: "jour" });
-    expect(s.lines).toEqual([{ id: "a-1", role: "assistant", text: "Bonjour", live: true }]);
+    expect(s.entries).toEqual([{ kind: "line", id: "a-1", role: "assistant", text: "Bonjour", live: true }]);
     s = reduce(s, { type: "response.audio_transcript.done", item_id: "1", transcript: "Bonjour." });
-    expect(s.lines[0]).toMatchObject({ text: "Bonjour.", live: false });
+    expect(s.entries[0]).toMatchObject({ text: "Bonjour.", live: false });
   });
 
   it("adds what the user said and skips blanks", () => {
     let s = reduce(EMPTY, { type: "conversation.item.input_audio_transcription.completed", item_id: "u", transcript: " " });
-    expect(s.lines).toHaveLength(0);
+    expect(s.entries).toHaveLength(0);
     s = reduce(s, { type: "conversation.item.input_audio_transcription.completed", item_id: "u", transcript: "Salut" });
-    expect(s.lines).toEqual([{ id: "u-u", role: "user", text: "Salut", live: false }]);
+    expect(s.entries).toEqual([{ kind: "line", id: "u-u", role: "user", text: "Salut", live: false }]);
   });
 
-  it("tracks the running tool and what it opened", () => {
+  it("tracks the running tool and what it opened, once each", () => {
     let s = reduce(EMPTY, { type: "jarvis.tool", name: "start_conversation", status: "running" });
     expect(s.tool).toBe("start_conversation");
     const opened = { kind: "topic", id: 1, public_id: "p", title: "T", url: "u" };
     s = reduce(s, { type: "jarvis.tool", name: "start_conversation", status: "done", opened });
+    s = reduce(s, { type: "jarvis.tool", name: "continue_conversation", status: "done", opened });
     expect(s.tool).toBeNull();
     expect(s.opened).toEqual([opened]);
   });
@@ -30,7 +31,7 @@ describe("transcript", () => {
     let s = reduce(EMPTY, { type: "input_audio_buffer.committed", item_id: "u1" });
     s = reduce(s, { type: "response.audio_transcript.delta", item_id: "a1", delta: "Réponse" });
     s = reduce(s, { type: "conversation.item.input_audio_transcription.completed", item_id: "u1", transcript: "Question" });
-    expect(s.lines.map((l) => [l.role, l.text])).toEqual([
+    expect(s.entries.map((l) => l.kind === "line" && [l.role, l.text])).toEqual([
       ["user", "Question"],
       ["assistant", "Réponse"],
     ]);
@@ -39,6 +40,59 @@ describe("transcript", () => {
   it("drops the placeholder when nothing was understood", () => {
     let s = reduce(EMPTY, { type: "input_audio_buffer.committed", item_id: "u1" });
     s = reduce(s, { type: "conversation.item.input_audio_transcription.failed", item_id: "u1" });
-    expect(s.lines).toEqual([]);
+    expect(s.entries).toEqual([]);
+  });
+
+  it("shows a visual as pending, then ready in the same place", () => {
+    let s = reduce(EMPTY, { type: "jarvis.visual", id: "x", status: "pending", title: "Plan" });
+    s = reduce(s, { type: "response.audio_transcript.delta", item_id: "a", delta: "Voilà" });
+    s = reduce(s, { type: "jarvis.visual", id: "x", status: "ready", title: "Plan", url: "/raw/canvas/p/plan.canvas.html" });
+    expect(s.entries[0]).toEqual({
+      kind: "visual",
+      id: "v-x",
+      title: "Plan",
+      status: "ready",
+      url: "/raw/canvas/p/plan.canvas.html",
+    });
+    expect(s.entries).toHaveLength(2);
+  });
+
+  it("keeps suggestions until the user speaks or picks one", () => {
+    let s = reduce(EMPTY, { type: "jarvis.suggestions", items: ["A", "", "B", "C", "D"] });
+    expect(s.suggestions).toEqual(["A", "B", "C"]);
+    s = reduce(s, { type: "input_audio_buffer.speech_started" });
+    expect(s.suggestions).toEqual([]);
+    s = reduce(reduce(s, { type: "jarvis.suggestions", items: ["A"] }), { type: "jarvis.said", text: "A" });
+    expect(s.suggestions).toEqual([]);
+    expect(s.entries.at(-1)).toMatchObject({ role: "user", text: "A" });
+  });
+
+  it("lists search hits, and skips an empty search", () => {
+    const hit = { source_kind: "topic", title: "Budget", excerpt: "…", url: "http://x/t/1" };
+    let s = reduce(EMPTY, { type: "jarvis.sources", query: "budget", hits: [] });
+    expect(s.entries).toEqual([]);
+    s = reduce(s, { type: "jarvis.sources", query: "budget", hits: [hit] });
+    expect(s.entries[0]).toMatchObject({ kind: "sources", query: "budget", hits: [hit] });
+  });
+});
+
+describe("history", () => {
+  it("turns a stored canvas fence back into a visual", () => {
+    const e = fromHistory("h1", "assistant", "Mon plan\n\n```canvas\nabc/mon plan.canvas.html\n```");
+    expect(e).toEqual({
+      kind: "visual",
+      id: "h1",
+      title: "Mon plan",
+      status: "ready",
+      url: "/raw/canvas/abc/mon%20plan.canvas.html",
+    });
+    expect(fromHistory("h2", "user", "```canvas\nx\n```")).toMatchObject({ kind: "line" });
+  });
+
+  it("finds a conversation id in a link", () => {
+    expect(conversationIdIn("http://h/topics/id/0B7E6A52-3F1C-4D2E-9A8B-1C2D3E4F5A6B#m")).toBe(
+      "0b7e6a52-3f1c-4d2e-9a8b-1c2d3e4f5a6b",
+    );
+    expect(conversationIdIn(null)).toBeNull();
   });
 });

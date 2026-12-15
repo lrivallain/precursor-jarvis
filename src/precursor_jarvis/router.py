@@ -8,7 +8,7 @@ import logging
 from dataclasses import asdict
 
 import websockets
-from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from precursor.plugin_api import (
@@ -16,6 +16,7 @@ from precursor.plugin_api import (
     SessionLocal,
     SpeechAuthError,
     ensure_chat,
+    find_conversation,
     get_session,
     recent_chat_messages,
     recent_conversations,
@@ -38,7 +39,7 @@ async def _chat(session: AsyncSession) -> ConversationRef:
 
 
 @router.get("/status", response_model=JarvisStatus)
-async def status(session: AsyncSession = Depends(get_session)) -> JarvisStatus:
+async def jarvis_status(session: AsyncSession = Depends(get_session)) -> JarvisStatus:
     settings = await load_settings(session)
     chat = await _chat(session)
     problem: str | None = None
@@ -57,6 +58,17 @@ async def status(session: AsyncSession = Depends(get_session)) -> JarvisStatus:
     )
 
 
+@router.get("/conversations/{public_id}", response_model=ConversationOut)
+async def conversation(
+    public_id: str, session: AsyncSession = Depends(get_session)
+) -> ConversationOut:
+    """A topic, chat or agent by public id, so the page can open a search hit."""
+    ref = await find_conversation(session, public_id)
+    if ref is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversation not found")
+    return ConversationOut(**asdict(ref))
+
+
 @router.get("/history", response_model=list[HistoryLine])
 async def history(
     limit: int = 30, session: AsyncSession = Depends(get_session)
@@ -66,7 +78,9 @@ async def history(
     return [HistoryLine(role=line.role, content=line.content) for line in lines]
 
 
-async def _open_session(browser: WebSocket) -> tuple[websockets.ClientConnection, int] | None:
+async def _open_session(
+    browser: WebSocket,
+) -> tuple[websockets.ClientConnection, ConversationRef] | None:
     """Connect to Voice Live and configure the session; tell the page and return None on failure."""
     async with SessionLocal() as session:
         settings = await load_settings(session)
@@ -93,7 +107,7 @@ async def _open_session(browser: WebSocket) -> tuple[websockets.ClientConnection
     config = session_config(settings, instructions(settings, recent, lines), language)
     await upstream.send(json.dumps({"type": "session.update", "session": config}))
     await browser.send_text(json.dumps({"type": "jarvis.ready", "chat": asdict(chat)}))
-    return upstream, chat.id
+    return upstream, chat
 
 
 async def _fail(browser: WebSocket, message: str) -> None:
@@ -107,9 +121,9 @@ async def live(browser: WebSocket) -> None:
     opened = await _open_session(browser)
     if opened is None:
         return
-    upstream, chat_id = opened
+    upstream, chat = opened
     try:
-        await Relay(browser, upstream, chat_id).run()
+        await Relay(browser, upstream, chat).run()
     except WebSocketDisconnect:
         pass
     finally:

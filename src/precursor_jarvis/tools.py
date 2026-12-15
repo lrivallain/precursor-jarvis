@@ -2,66 +2,57 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
-from dataclasses import dataclass
+import uuid
+from collections.abc import Coroutine
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from precursor.plugin_api import (
     ConversationRef,
     PluginConversationError,
     SessionLocal,
+    find_conversation,
+    read_conversation,
     recent_conversations,
-    search_content,
+    search_hits,
+    send_to_conversation,
     start_conversation,
 )
+from precursor_jarvis.tool_specs import TOOLS
+from precursor_jarvis.visuals import Tell, draw
 
 logger = logging.getLogger(__name__)
 
-# The grounding text is read by the model, not spoken: keep it bounded.
-_SEARCH_MAX_CHARS = 6000
-_FOOTNOTE = re.compile(r"\[\^\d+\]")
+__all__ = ["TOOLS", "ToolContext", "ToolResult", "run_tool"]
 
-TOOLS: list[dict[str, Any]] = [
-    {
-        "type": "function",
-        "name": "search_precursor",
-        "description": "Search the user's Precursor content (topics, chats, agents, notes) and return cited excerpts.",
-        "parameters": {
-            "type": "object",
-            "properties": {"query": {"type": "string", "description": "What to look for."}},
-            "required": ["query"],
-        },
-    },
-    {
-        "type": "function",
-        "name": "recent_conversations",
-        "description": "List the topics and chats the user worked on most recently.",
-        "parameters": {"type": "object", "properties": {}},
-    },
-    {
-        "type": "function",
-        "name": "start_conversation",
-        "description": (
-            "Hand a subject over to a new Precursor conversation that starts working on it "
-            "right away: a topic for a lasting subject, a chat for a one-off question, an "
-            "agent for a task to carry out."
-        ),
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "kind": {"type": "string", "enum": ["topic", "chat", "agent"]},
-                "title": {"type": "string", "description": "A short title."},
-                "brief": {
-                    "type": "string",
-                    "description": "The full brief, written for someone who did not hear the conversation.",
-                },
-            },
-            "required": ["kind", "title", "brief"],
-        },
-    },
-]
+# What the model reads back is bounded: it is read, not spoken, but long
+# outputs slow the next answer down.
+_MAX_CHARS = 6000
+_FOOTNOTE = re.compile(r"\[\^\d+\]")
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE)
+
+#: Tools that only change what the page shows: when the model already spoke
+#: in the same response, they need no answer of their own.
+DISPLAY_ONLY = frozenset({"show_visual", "suggest_followups"})
+
+
+@dataclass
+class ToolContext:
+    """What a tool may touch: Jarvis's own chat, and the page."""
+
+    chat: ConversationRef
+    tell: Tell
+    background: set[asyncio.Task[None]] = field(default_factory=set)
+
+    def spawn(self, work: Coroutine[Any, Any, None]) -> None:
+        """Run `work` after the call returns, keeping a reference until it ends."""
+        task = asyncio.create_task(work)
+        self.background.add(task)
+        task.add_done_callback(self.background.discard)
 
 
 @dataclass
@@ -72,38 +63,80 @@ class ToolResult:
     opened: ConversationRef | None = None
 
 
-async def run_tool(name: str, arguments: str) -> ToolResult:
+def conversation_id(value: Any) -> str | None:
+    """A conversation's public id, from the id itself or a link that contains it."""
+    found = _UUID.search(str(value or ""))
+    return found.group(0).lower() if found else None
+
+
+def _line(ref: ConversationRef) -> str:
+    return f"- {ref.kind} « {ref.title} » (id {ref.public_id})"
+
+
+async def run_tool(name: str, arguments: str, ctx: ToolContext) -> ToolResult:
     try:
         args: dict[str, Any] = json.loads(arguments or "{}")
     except json.JSONDecodeError:
         logger.warning("Jarvis tool %s: arguments are not JSON: %r", name, arguments[:500])
         return ToolResult("Arguments illisibles.")
-    if name == "search_precursor":
-        return await _search(str(args.get("query", "")))
-    if name == "recent_conversations":
-        return await _recent()
-    if name == "start_conversation":
-        return await _start(args)
-    return ToolResult(f"Outil inconnu : {name}.")
+    handler = _HANDLERS.get(name)
+    if handler is None:
+        return ToolResult(f"Outil inconnu : {name}.")
+    return await handler(args, ctx)
 
 
-async def _search(query: str) -> ToolResult:
-    found = await search_content(query)
-    if not found.strip():
+async def _search(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
+    query = str(args.get("query", "")).strip()
+    hits = await search_hits(query, limit=8)
+    if not hits:
         return ToolResult("Rien trouvé dans Precursor pour cette recherche.")
-    # Footnote markers ([^3]) are for the screen; the model would read them out.
-    return ToolResult(_FOOTNOTE.sub("", found)[:_SEARCH_MAX_CHARS])
+    await ctx.tell({"type": "jarvis.sources", "query": query, "hits": [asdict(h) for h in hits]})
+    text = "\n".join(
+        f"- [{h.source_kind}] {h.title} (lien {h.url or 'aucun'}) : {_FOOTNOTE.sub('', h.excerpt)}"
+        for h in hits
+    )
+    return ToolResult(text[:_MAX_CHARS])
 
 
-async def _recent() -> ToolResult:
+async def _recent(_args: dict[str, Any], ctx: ToolContext) -> ToolResult:
     async with SessionLocal() as session:
-        refs = await recent_conversations(session, limit=10)
+        refs = await recent_conversations(session, limit=10, exclude_chat_id=ctx.chat.id)
     if not refs:
         return ToolResult("Aucune conversation récente.")
-    return ToolResult("\n".join(f"- {ref.kind}: {ref.title}" for ref in refs))
+    return ToolResult("\n".join(_line(ref) for ref in refs))
 
 
-async def _start(args: dict[str, Any]) -> ToolResult:
+async def _read(args: dict[str, Any], _ctx: ToolContext) -> ToolResult:
+    public_id = conversation_id(args.get("conversation"))
+    if public_id is None:
+        return ToolResult("Il faut l'id ou le lien de la conversation.")
+    async with SessionLocal() as session:
+        try:
+            lines = await read_conversation(session, public_id, limit=16)
+        except PluginConversationError as exc:
+            return ToolResult(str(exc))
+    if not lines:
+        return ToolResult("Cette conversation est vide.")
+    said = "\n".join(
+        f"{'Utilisateur' if x.role == 'user' else 'Assistant'} : {x.content[:800]}" for x in lines
+    )
+    return ToolResult(said[-_MAX_CHARS:])
+
+
+async def _open(args: dict[str, Any], _ctx: ToolContext) -> ToolResult:
+    public_id = conversation_id(args.get("conversation"))
+    async with SessionLocal() as session:
+        ref = await find_conversation(session, public_id) if public_id else None
+    if ref is None:
+        return ToolResult("Conversation introuvable.")
+    # Navigating away would end the voice session: the page shows a link the
+    # user clicks when they are done talking.
+    return ToolResult(
+        f"Lien vers {ref.kind} « {ref.title} » affiché en haut de l'écran.", opened=ref
+    )
+
+
+async def _start(args: dict[str, Any], _ctx: ToolContext) -> ToolResult:
     kind = args.get("kind")
     brief = str(args.get("brief", "")).strip()
     if kind not in ("topic", "chat", "agent") or not brief:
@@ -115,3 +148,45 @@ async def _start(args: dict[str, Any]) -> ToolResult:
         except PluginConversationError as exc:
             return ToolResult(f"Impossible de lancer la conversation : {exc}")
     return ToolResult(f"{kind} « {ref.title} » créé et lancé.", opened=ref)
+
+
+async def _continue(args: dict[str, Any], _ctx: ToolContext) -> ToolResult:
+    public_id = conversation_id(args.get("conversation"))
+    message = str(args.get("message", "")).strip()
+    if public_id is None or not message:
+        return ToolResult("Il faut la conversation et le message à lui envoyer.")
+    async with SessionLocal() as session:
+        try:
+            ref = await send_to_conversation(session, public_id, message)
+        except PluginConversationError as exc:
+            return ToolResult(f"Impossible d'envoyer : {exc}")
+    return ToolResult(f"Message envoyé à {ref.kind} « {ref.title} », qui s'y met.", opened=ref)
+
+
+async def _visual(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
+    title = str(args.get("title", "")).strip()[:80] or "Visuel"
+    brief = str(args.get("brief", "")).strip()
+    if not brief:
+        return ToolResult("Il faut décrire le visuel.")
+    ctx.spawn(draw(ctx.chat, uuid.uuid4().hex, title, brief, ctx.tell))
+    return ToolResult("Visuel en préparation, il s'affichera dans quelques secondes.")
+
+
+async def _suggest(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
+    raw = args.get("suggestions")
+    items = [str(s).strip()[:90] for s in raw if str(s).strip()] if isinstance(raw, list) else []
+    if items:
+        await ctx.tell({"type": "jarvis.suggestions", "items": items[:3]})
+    return ToolResult("Affiché.")
+
+
+_HANDLERS = {
+    "search_precursor": _search,
+    "recent_conversations": _recent,
+    "read_conversation": _read,
+    "open_conversation": _open,
+    "start_conversation": _start,
+    "continue_conversation": _continue,
+    "show_visual": _visual,
+    "suggest_followups": _suggest,
+}

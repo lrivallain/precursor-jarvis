@@ -13,4 +13,6 @@ export const jarvisApi = {
   status: () => request<JarvisStatus>("/api/jarvis/status"),
   history: (limit = 30) =>
     request<{ role: Role; content: string }[]>(`/api/jarvis/history?limit=${limit}`),
+  conversation: (publicId: string) =>
+    request<Opened>(`/api/jarvis/conversations/${encodeURIComponent(publicId)}`),
 };

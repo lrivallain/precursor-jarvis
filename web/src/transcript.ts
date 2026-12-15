@@ -1,14 +1,41 @@
-/** The on-screen transcript, folded from Voice Live events (pure, tested). */
+/** The on-screen transcript, folded from Voice Live and Jarvis events (pure, tested). */
 
 export type Role = "user" | "assistant";
 
 export interface Line {
+  kind: "line";
   id: string;
   role: Role;
   text: string;
   /** Still being spoken. */
   live?: boolean;
 }
+
+/** A mini canvas Jarvis drew to go with its answer. */
+export interface Visual {
+  kind: "visual";
+  id: string;
+  title: string;
+  status: "pending" | "ready" | "failed";
+  url?: string;
+}
+
+export interface Hit {
+  source_kind: string;
+  title: string;
+  excerpt: string;
+  url: string | null;
+}
+
+/** What a search found, shown as clickable sources. */
+export interface Sources {
+  kind: "sources";
+  id: string;
+  query: string;
+  hits: Hit[];
+}
+
+export type Entry = Line | Visual | Sources;
 
 export interface Opened {
   kind: "topic" | "chat" | "agent";
@@ -19,13 +46,15 @@ export interface Opened {
 }
 
 export interface TranscriptState {
-  lines: Line[];
+  entries: Entry[];
   /** The tool Jarvis is running, if any. */
   tool: string | null;
   opened: Opened[];
+  /** Ways to go on Jarvis proposed, until the user speaks or picks one. */
+  suggestions: string[];
 }
 
-export const EMPTY: TranscriptState = { lines: [], tool: null, opened: [] };
+export const EMPTY: TranscriptState = { entries: [], tool: null, opened: [], suggestions: [] };
 
 type Ev = { type: string; [key: string]: unknown };
 
@@ -33,43 +62,111 @@ function str(v: unknown): string {
   return typeof v === "string" ? v : "";
 }
 
-function upsert(lines: Line[], id: string, role: Role, update: (text: string) => string, live: boolean): Line[] {
-  const at = lines.findIndex((l) => l.id === id);
-  if (at === -1) return [...lines, { id, role, text: update(""), live }];
-  const next = lines.slice();
-  next[at] = { ...next[at], text: update(next[at].text), live };
+function upsert(
+  entries: Entry[],
+  id: string,
+  role: Role,
+  update: (text: string) => string,
+  live: boolean,
+): Entry[] {
+  const at = entries.findIndex((e) => e.id === id);
+  if (at === -1) return [...entries, { kind: "line", id, role, text: update(""), live }];
+  const current = entries[at];
+  if (current.kind !== "line") return entries;
+  const next = entries.slice();
+  next[at] = { ...current, text: update(current.text), live };
   return next;
 }
+
+function drop(state: TranscriptState, id: string): TranscriptState {
+  return { ...state, entries: state.entries.filter((e) => e.id !== id) };
+}
+
+function visual(state: TranscriptState, ev: Ev): TranscriptState {
+  const id = `v-${str(ev.id)}`;
+  const status = ev.status === "ready" || ev.status === "failed" ? ev.status : "pending";
+  const entry: Visual = { kind: "visual", id, title: str(ev.title), status, url: str(ev.url) || undefined };
+  const at = state.entries.findIndex((e) => e.id === id);
+  if (at === -1) return { ...state, entries: [...state.entries, entry] };
+  const entries = state.entries.slice();
+  entries[at] = entry;
+  return { ...state, entries };
+}
+
+let said = 0;
 
 export function reduce(state: TranscriptState, ev: Ev): TranscriptState {
   switch (ev.type) {
     // The user's line takes its place when their turn ends, before Jarvis
     // answers; its text arrives later, often after the reply has started.
     case "input_audio_buffer.committed":
-      return { ...state, lines: upsert(state.lines, `u-${str(ev.item_id)}`, "user", () => "…", true) };
+      return { ...state, entries: upsert(state.entries, `u-${str(ev.item_id)}`, "user", () => "…", true) };
+    case "jarvis.closed":
+    case "input_audio_buffer.speech_started":
+      return state.suggestions.length ? { ...state, suggestions: [] } : state;
     case "conversation.item.input_audio_transcription.failed":
-      return { ...state, lines: state.lines.filter((l) => l.id !== `u-${str(ev.item_id)}`) };
+      return drop(state, `u-${str(ev.item_id)}`);
     case "conversation.item.input_audio_transcription.completed": {
       const text = str(ev.transcript).trim();
-      if (!text) return { ...state, lines: state.lines.filter((l) => l.id !== `u-${str(ev.item_id)}`) };
-      return { ...state, lines: upsert(state.lines, `u-${str(ev.item_id)}`, "user", () => text, false) };
+      if (!text) return drop(state, `u-${str(ev.item_id)}`);
+      return { ...state, entries: upsert(state.entries, `u-${str(ev.item_id)}`, "user", () => text, false) };
     }
+    // The page's own event: the user picked a suggestion or a canvas asked.
+    case "jarvis.said":
+      said += 1;
+      return {
+        ...state,
+        suggestions: [],
+        entries: [...state.entries, { kind: "line", id: `s-${said}`, role: "user", text: str(ev.text) }],
+      };
     case "response.audio_transcript.delta":
       return {
         ...state,
-        lines: upsert(state.lines, `a-${str(ev.item_id)}`, "assistant", (t) => t + str(ev.delta), true),
+        entries: upsert(state.entries, `a-${str(ev.item_id)}`, "assistant", (t) => t + str(ev.delta), true),
       };
     case "response.audio_transcript.done":
       return {
         ...state,
-        lines: upsert(state.lines, `a-${str(ev.item_id)}`, "assistant", (t) => str(ev.transcript) || t, false),
+        entries: upsert(state.entries, `a-${str(ev.item_id)}`, "assistant", (t) => str(ev.transcript) || t, false),
       };
     case "jarvis.tool": {
       if (ev.status === "running") return { ...state, tool: str(ev.name) };
       const opened = ev.opened as Opened | null | undefined;
-      return { ...state, tool: null, opened: opened ? [opened, ...state.opened] : state.opened };
+      const known = opened && state.opened.some((o) => o.public_id === opened.public_id);
+      return {
+        ...state,
+        tool: null,
+        opened: opened && !known ? [opened, ...state.opened] : state.opened,
+      };
+    }
+    case "jarvis.visual":
+      return visual(state, ev);
+    case "jarvis.sources": {
+      const hits = Array.isArray(ev.hits) ? (ev.hits as Hit[]) : [];
+      const entry: Sources = { kind: "sources", id: `q-${state.entries.length}`, query: str(ev.query), hits };
+      return hits.length ? { ...state, entries: [...state.entries, entry] } : state;
+    }
+    case "jarvis.suggestions": {
+      const items = Array.isArray(ev.items) ? ev.items.map(str).filter(Boolean) : [];
+      return { ...state, suggestions: items.slice(0, 3) };
     }
     default:
       return state;
   }
+}
+
+const CANVAS_FENCE = /^([\s\S]*?)\n*```canvas\n([^\n]+)\n```\s*$/;
+
+/** A stored line, or the visual a stored canvas fence stands for. */
+export function fromHistory(id: string, role: Role, content: string): Entry {
+  const m = role === "assistant" ? CANVAS_FENCE.exec(content) : null;
+  if (!m) return { kind: "line", id, role, text: content };
+  const path = m[2].trim().split("/").map(encodeURIComponent).join("/");
+  return { kind: "visual", id, title: m[1].trim() || "Visuel", status: "ready", url: `/raw/canvas/${path}` };
+}
+
+/** The public id in a link, when it points at a conversation. */
+export function conversationIdIn(url: string | null | undefined): string | null {
+  const m = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.exec(url ?? "");
+  return m ? m[0].toLowerCase() : null;
 }

@@ -80,6 +80,14 @@ export class VoiceSession {
     }
   }
 
+  /** Say `text` for the user (a picked suggestion, a canvas's question). */
+  say(text: string): boolean {
+    if (this.ws?.readyState !== WebSocket.OPEN) return false;
+    this.silence();
+    this.ws.send(JSON.stringify({ type: "jarvis.say", text }));
+    return true;
+  }
+
   private receive(event: VoiceEvent): void {
     if (event.type === "input_audio_buffer.speech_started") this.silence();
     if (event.type === "response.audio.delta" && typeof event.delta === "string") {

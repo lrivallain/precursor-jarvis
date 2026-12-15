@@ -1,7 +1,7 @@
 import { MessageSquare, Settings2 } from "lucide-react";
 import type { SectionHost } from "@precursor/host";
 import { PHASE_LABEL } from "./JarvisOrb";
-import { openConversation } from "./JarvisMain";
+import { openConversation } from "./open";
 import { useJarvisContext } from "./context";
 import { PLUGIN_ID } from "./ids";
 

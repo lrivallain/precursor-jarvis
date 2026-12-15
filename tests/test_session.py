@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from precursor.plugin_api import ChatLine, ConversationRef
 from precursor_jarvis.config import JarvisSettings
 from precursor_jarvis.session import instructions, session_config, voice
-from precursor_jarvis.tools import TOOLS, run_tool
+from precursor_jarvis.tools import TOOLS, ToolContext, conversation_id, run_tool
 
 
 def test_instructions_carry_recent_work_history_and_user_notes() -> None:
@@ -31,7 +33,31 @@ def test_session_config_uses_settings_and_language() -> None:
     assert config["tools"] == TOOLS
 
 
+def _ctx(told: list[dict[str, Any]]) -> ToolContext:
+    async def tell(event: dict[str, Any]) -> None:
+        told.append(event)
+
+    return ToolContext(chat=ConversationRef("chat", 1, "p", "Jarvis", "u"), tell=tell)
+
+
 async def test_bad_tool_calls_get_a_spoken_answer() -> None:
-    assert "inconnu" in (await run_tool("nope", "{}")).output
-    assert "illisibles" in (await run_tool("search_precursor", "{")).output
-    assert "brief" in (await run_tool("start_conversation", '{"kind": "boat"}')).output
+    ctx = _ctx([])
+    assert "inconnu" in (await run_tool("nope", "{}", ctx)).output
+    assert "illisibles" in (await run_tool("search_precursor", "{", ctx)).output
+    assert "brief" in (await run_tool("start_conversation", '{"kind": "boat"}', ctx)).output
+    assert "id" in (await run_tool("read_conversation", '{"conversation": "x"}', ctx)).output
+    assert "décrire" in (await run_tool("show_visual", '{"title": "t"}', ctx)).output
+
+
+def test_a_conversation_is_found_by_its_id_or_link() -> None:
+    pid = "0b7e6a52-3f1c-4d2e-9a8b-1c2d3e4f5a6b"
+    assert conversation_id(pid.upper()) == pid
+    assert conversation_id(f"http://localhost:9011/topics/id/{pid}#m-3") == pid
+    assert conversation_id("budget") is None
+
+
+async def test_suggestions_go_to_the_page_three_at_most() -> None:
+    told: list[dict[str, Any]] = []
+    args = '{"suggestions": ["Un", " ", "Deux", "Trois", "Quatre"]}'
+    assert (await run_tool("suggest_followups", args, _ctx(told))).output == "Affiché."
+    assert told == [{"type": "jarvis.suggestions", "items": ["Un", "Deux", "Trois"]}]

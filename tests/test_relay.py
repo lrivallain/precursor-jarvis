@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import uuid
 from typing import Any
@@ -10,9 +11,10 @@ import pytest
 
 from precursor.backend.db import init_db
 from precursor.plugin_api import ConversationRef, SessionLocal, ensure_chat, recent_chat_messages
+from precursor_jarvis import followups
 from precursor_jarvis import relay as relay_module
 from precursor_jarvis.relay import Relay, voice_live_url
-from precursor_jarvis.tools import ToolResult
+from precursor_jarvis.tools import ToolContext, ToolResult
 
 
 class FakeUpstream:
@@ -46,16 +48,23 @@ class FakeBrowser:
 
 
 @pytest.fixture
-async def chat_id() -> int:
+async def chat() -> ConversationRef:
     await init_db()
     async with SessionLocal() as session:
-        ref = await ensure_chat(session, f"jarvis-test-{uuid.uuid4().hex}", title="Jarvis")
-    return ref.id
+        return await ensure_chat(session, f"jarvis-test-{uuid.uuid4().hex}", title="Jarvis")
 
 
-async def _lines(chat_id: int) -> list[tuple[str, str]]:
+async def _lines(chat: ConversationRef) -> list[tuple[str, str]]:
     async with SessionLocal() as session:
-        return [(x.role, x.content) for x in await recent_chat_messages(session, chat_id)]
+        return [(x.role, x.content) for x in await recent_chat_messages(session, chat.id)]
+
+
+def _spoken(text: str) -> dict[str, Any]:
+    return {"type": "message", "content": [{"type": "audio", "transcript": text}]}
+
+
+def _call(name: str, call_id: str = "c9") -> dict[str, Any]:
+    return {"type": "function_call", "name": name, "call_id": call_id, "arguments": "{}"}
 
 
 def test_url_carries_the_api_version_and_model() -> None:
@@ -64,7 +73,7 @@ def test_url_carries_the_api_version_and_model() -> None:
     assert "model=gpt-realtime" in url and "api-version=" in url
 
 
-async def test_only_audio_events_go_upstream(chat_id: int) -> None:
+async def test_only_audio_events_go_upstream(chat: ConversationRef) -> None:
     browser = FakeBrowser(
         [
             {"type": "input_audio_buffer.append", "audio": "AAA="},
@@ -74,12 +83,12 @@ async def test_only_audio_events_go_upstream(chat_id: int) -> None:
     )
     upstream = FakeUpstream()
     with pytest.raises(RuntimeError):
-        await Relay(browser, upstream, chat_id)._up()
+        await Relay(browser, upstream, chat)._up()
     assert [e["type"] for e in upstream.sent] == ["input_audio_buffer.append", "response.cancel"]
 
 
-async def test_finished_lines_are_stored_and_events_forwarded(chat_id: int) -> None:
-    events = [
+async def test_finished_lines_are_stored_and_events_forwarded(chat: ConversationRef) -> None:
+    events: list[dict[str, Any]] = [
         {"type": "conversation.item.input_audio_transcription.completed", "transcript": "Bonjour"},
         {"type": "response.audio.delta", "delta": "AAA="},
         {
@@ -92,17 +101,17 @@ async def test_finished_lines_are_stored_and_events_forwarded(chat_id: int) -> N
         },
     ]
     browser = FakeBrowser()
-    await Relay(browser, FakeUpstream(events), chat_id)._down()
+    await Relay(browser, FakeUpstream(events), chat)._down()
     assert [e["type"] for e in browser.got] == [e["type"] for e in events]
-    assert await _lines(chat_id) == [("user", "Bonjour"), ("assistant", "Salut !")]
+    assert await _lines(chat) == [("user", "Bonjour"), ("assistant", "Salut !")]
 
 
 async def test_function_calls_are_answered_then_a_response_is_requested(
-    chat_id: int, monkeypatch: pytest.MonkeyPatch
+    chat: ConversationRef, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     opened = ConversationRef("topic", 3, "p3", "Deep", "http://x/topics/id/p3")
 
-    async def fake_tool(name: str, arguments: str) -> ToolResult:
+    async def fake_tool(name: str, arguments: str, _ctx: ToolContext) -> ToolResult:
         assert (name, json.loads(arguments)) == ("start_conversation", {"kind": "topic"})
         return ToolResult("ok", opened=opened)
 
@@ -114,7 +123,7 @@ async def test_function_calls_are_answered_then_a_response_is_requested(
         "call_id": "c1",
         "arguments": '{"kind": "topic"}',
     }
-    await Relay(browser, upstream, chat_id).handle(
+    await Relay(browser, upstream, chat).handle(
         {"type": "response.done", "response": {"output": [call]}}
     )
     assert upstream.sent[0]["item"] == {
@@ -127,27 +136,27 @@ async def test_function_calls_are_answered_then_a_response_is_requested(
 
 
 async def test_a_failing_tool_still_answers_the_model(
-    chat_id: int, monkeypatch: pytest.MonkeyPatch
+    chat: ConversationRef, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def broken(_name: str, _arguments: str) -> ToolResult:
+    async def broken(_name: str, _arguments: str, _ctx: ToolContext) -> ToolResult:
         raise ValueError("boom")
 
     monkeypatch.setattr(relay_module, "run_tool", broken)
     upstream = FakeUpstream()
     call = {"type": "function_call", "name": "x", "call_id": "c2", "arguments": "{}"}
-    await Relay(FakeBrowser(), upstream, chat_id).handle(
+    await Relay(FakeBrowser(), upstream, chat).handle(
         {"type": "response.done", "response": {"output": [call]}}
     )
     assert upstream.sent[0]["item"]["call_id"] == "c2"
     assert upstream.sent[-1] == {"type": "response.create"}
 
 
-async def test_a_late_transcription_still_comes_before_the_reply(chat_id: int) -> None:
+async def test_a_late_transcription_still_comes_before_the_reply(chat: ConversationRef) -> None:
     reply = {
         "type": "response.done",
         "response": {"output": [{"type": "message", "content": [{"transcript": "Réponse"}]}]},
     }
-    events = [
+    events: list[dict[str, Any]] = [
         {"type": "input_audio_buffer.committed", "item_id": "u1"},
         reply,
         {
@@ -156,12 +165,12 @@ async def test_a_late_transcription_still_comes_before_the_reply(chat_id: int) -
             "transcript": "Question",
         },
     ]
-    await Relay(FakeBrowser(), FakeUpstream(events), chat_id)._down()
-    assert await _lines(chat_id) == [("user", "Question"), ("assistant", "Réponse")]
+    await Relay(FakeBrowser(), FakeUpstream(events), chat)._down()
+    assert await _lines(chat) == [("user", "Question"), ("assistant", "Réponse")]
 
 
-async def test_a_failed_transcription_releases_the_reply(chat_id: int) -> None:
-    relay = Relay(FakeBrowser(), FakeUpstream(), chat_id)
+async def test_a_failed_transcription_releases_the_reply(chat: ConversationRef) -> None:
+    relay = Relay(FakeBrowser(), FakeUpstream(), chat)
     await relay.handle({"type": "input_audio_buffer.committed", "item_id": "u2"})
     await relay.handle(
         {
@@ -169,8 +178,69 @@ async def test_a_failed_transcription_releases_the_reply(chat_id: int) -> None:
             "response": {"output": [{"type": "message", "content": [{"transcript": "Seule"}]}]},
         }
     )
-    assert await _lines(chat_id) == []
+    assert await _lines(chat) == []
     await relay.handle(
         {"type": "conversation.item.input_audio_transcription.failed", "item_id": "u2"}
     )
-    assert await _lines(chat_id) == [("assistant", "Seule")]
+    assert await _lines(chat) == [("assistant", "Seule")]
+
+
+async def _display(chat: ConversationRef, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def shown(_name: str, _arguments: str, _ctx: ToolContext) -> ToolResult:
+        return ToolResult("Affiché.")
+
+    monkeypatch.setattr(relay_module, "run_tool", shown)
+
+
+async def test_a_display_tool_after_speaking_asks_for_no_new_answer(
+    chat: ConversationRef, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _display(chat, monkeypatch)
+    upstream = FakeUpstream()
+    output = [_spoken("Voilà."), _call("suggest_followups")]
+    await Relay(FakeBrowser(), upstream, chat).handle(
+        {"type": "response.done", "response": {"output": output}}
+    )
+    assert {"type": "response.create"} not in upstream.sent
+
+
+async def test_a_display_tool_alone_still_gets_an_answer(
+    chat: ConversationRef, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _display(chat, monkeypatch)
+    upstream = FakeUpstream()
+    await Relay(FakeBrowser(), upstream, chat).handle(
+        {"type": "response.done", "response": {"output": [_call("show_visual")]}}
+    )
+    assert upstream.sent[-1] == {"type": "response.create"}
+
+
+async def test_picked_text_is_said_for_the_user(chat: ConversationRef) -> None:
+    upstream = FakeUpstream()
+    relay = Relay(FakeBrowser([{"type": "jarvis.say", "text": " Et ensuite ? "}]), upstream, chat)
+    await relay.handle({"type": "response.created"})
+    with pytest.raises(RuntimeError):
+        await relay._up()
+    assert [e["type"] for e in upstream.sent] == [
+        "response.cancel",
+        "conversation.item.create",
+        "response.create",
+    ]
+    assert upstream.sent[1]["item"]["content"] == [{"type": "input_text", "text": "Et ensuite ?"}]
+    assert await _lines(chat) == [("user", "Et ensuite ?")]
+
+
+async def test_a_question_without_suggestions_gets_them_looked_for(
+    chat: ConversationRef, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    looked: list[str] = []
+
+    async def propose(reply: str, _tell: Any) -> None:
+        looked.append(reply)
+
+    monkeypatch.setattr(followups, "propose", propose)
+    relay = Relay(FakeBrowser(), FakeUpstream(), chat)
+    for text in ("C'est fait.", "Le rollback ou les index ?"):
+        await relay.handle({"type": "response.done", "response": {"output": [_spoken(text)]}})
+    await asyncio.gather(*relay.tools.background)
+    assert looked == ["Le rollback ou les index ?"]
