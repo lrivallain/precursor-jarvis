@@ -69,3 +69,46 @@
   background-size: 200% 100%;
   animation: jarvis-sweep 2.2s linear infinite;
 }
+
+/* The mini orb: a glowing core that breathes, faster while Jarvis talks or
+   works, slow and dim while paused. The rings are drawn on its canvas. */
+@keyframes jarvis-breathe {
+  0%, 100% { transform: scale(0.92); opacity: 0.75; }
+  50% { transform: scale(1.04); opacity: 1; }
+}
+.jarvis-mini {
+  cursor: grab;
+  filter: drop-shadow(0 4px 14px rgb(124 58 237 / 0.35));
+}
+.jarvis-mini:active {
+  cursor: grabbing;
+}
+.jarvis-mini::before {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: radial-gradient(circle at 40% 35%, rgb(196 181 253 / 0.95), rgb(139 92 246 / 0.55) 45%, rgb(91 33 182 / 0.15) 75%, transparent 100%);
+  box-shadow: 0 0 18px 2px rgb(139 92 246 / 0.45);
+  animation: jarvis-breathe 3.2s ease-in-out infinite;
+}
+.jarvis-mini[data-phase="speaking"]::before,
+.jarvis-mini[data-phase="hearing"]::before {
+  animation-duration: 1.1s;
+  box-shadow: 0 0 26px 6px rgb(167 139 250 / 0.6);
+}
+.jarvis-mini[data-phase="thinking"]::before,
+.jarvis-mini[data-phase="connecting"]::before {
+  animation-duration: 1.6s;
+}
+.jarvis-mini[data-phase="paused"]::before {
+  animation-duration: 5s;
+  filter: saturate(0.4);
+  opacity: 0.6;
+}
+@media (prefers-reduced-motion: reduce) {
+  .jarvis-mini::before {
+    animation: none;
+  }
+}
