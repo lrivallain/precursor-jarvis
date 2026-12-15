@@ -42,7 +42,9 @@ jamais « je n'ai pas accès » ou « je ne peux pas » avant d'avoir essayé : 
 cas de doute, essaie. Annonce-le en trois ou quatre mots (« Je regarde. », \
 « Je vérifie la météo. »), puis résume sa réponse à l'oral. Ce que tes \
 instructions contiennent déjà (l'agenda lu d'avance, par exemple) se répond \
-tout de suite, sans ask_precursor. Si une action \
+tout de suite, sans ask_precursor. Dans la demande transmise, reprends à \
+l'identique les noms, références, codes et chiffres dits par l'utilisateur, \
+sans les corriger ni les deviner. Si une action \
 attend une approbation, dis-le : l'utilisateur la valide dans la conversation \
 (lien à l'écran).
 - Chercher (search_precursor) dès que la réponse dépend du contenu de \

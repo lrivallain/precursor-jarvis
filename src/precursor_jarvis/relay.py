@@ -95,6 +95,10 @@ class Relay:
         self._trigger: dict[str, str] = {}
         self._items_of: dict[str, list[str]] = {}
         self._active: str | None = None
+        #: The user is talking right now (between speech start and stop).
+        self.user_speaking = False
+        #: What the user said last, as transcribed (handed along with a delegation).
+        self.last_heard = ""
 
     async def run(self) -> None:
         tasks = [asyncio.create_task(self._down()), asyncio.create_task(self._up())]
@@ -167,7 +171,10 @@ class Relay:
         elif kind == "response.audio_transcript.delta":
             self.echo.heard(str(event.get("delta") or ""))
         elif kind == "input_audio_buffer.speech_started":
+            self.user_speaking = True
             self.echo.speech_started(str(event.get("item_id")), responding=self._active is not None)
+        elif kind == "input_audio_buffer.speech_stopped":
+            self.user_speaking = False
         elif kind == "input_audio_buffer.committed":
             await self._committed(str(event.get("item_id")))
         elif kind == "conversation.item.input_audio_transcription.completed":
@@ -216,6 +223,7 @@ class Relay:
         elif self.paused:
             await self._drop_turn(item_id, "paused")
         else:
+            self.last_heard = transcript
             await self._store("user", transcript)
         await self._flush()
 

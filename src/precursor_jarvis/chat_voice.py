@@ -77,6 +77,9 @@ async def _refresh() -> None:
     await prefetch.AGENDA.load()
 
 
+#: How long an answer waits for the user to finish a sentence, in 0.1 s steps.
+USER_WAIT_STEPS = 50
+
 #: Past this much spoken text, the rest of an answer stays on screen only.
 SPOKEN_BUDGET = 700
 _ENOUGH = "Je m'arrête là, la suite est dans la conversation."
@@ -205,12 +208,21 @@ class Speaker:
 
     async def _speak(self, sentences: asyncio.Queue[str | None], rid: str, clock: _Clock) -> None:
         spoken = 0
+        first = True
         while (sentence := await sentences.get()) is not None:
             if spoken >= SPOKEN_BUDGET:
                 continue  # drained: the rest is on screen
             spoken += len(sentence)
             if spoken >= SPOKEN_BUDGET:
                 sentence = f"{sentence} {_ENOUGH}"
+            if first:
+                # Don't start over the user mid-sentence (it would also clip
+                # them: the page mutes the mic as Jarvis starts); wait a little.
+                for _ in range(USER_WAIT_STEPS):
+                    if not self.relay.user_speaking:
+                        break
+                    await asyncio.sleep(0.1)
+                first = False
             self.relay.echo.heard(sentence + " ")
             try:
                 async for chunk in synthesize(
@@ -272,6 +284,7 @@ class ChatVoiceRelay(Relay):
     async def handle(self, event: dict[str, Any]) -> None:
         kind = event.get("type")
         if kind == "input_audio_buffer.speech_started":
+            self.user_speaking = True
             self.echo.speech_started(str(event.get("item_id")), responding=self.speaker.busy)
             return
         if kind == "input_audio_buffer.speech_stopped":
@@ -336,6 +349,11 @@ class HybridRelay(Relay):
             await self.speaker.close()
 
     async def _delegate(self, request: str, call_id: str) -> None:
+        # The realtime model rewrites what it hands over, and may mishear a code or
+        # a name doing it: the user's own words go along, and win.
+        said = self.last_heard.strip()
+        if said and said not in request:
+            request = f"{request}\n\n(Mots exacts de l'utilisateur, qui font foi en cas d'écart : « {said} »)"
         await self.speaker.answer(
             request, _Clock(), kind=DELEGATED, call_id=call_id, on_done=self._answered
         )

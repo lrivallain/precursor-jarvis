@@ -79,7 +79,7 @@ TOOLS: list[dict[str, Any]] = [
         {
             "request": {
                 "type": "string",
-                "description": "The full request, self-contained, written for someone who did not hear the conversation.",
+                "description": "The full request, self-contained, written for someone who did not hear the conversation. Keep every name, reference, product or SKU code, number and date exactly as the user said them: never guess, correct or expand them.",
             }
         },
         ["request"],
