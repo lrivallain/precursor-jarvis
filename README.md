@@ -60,6 +60,33 @@ on Azure Voice Live.
 | Language | the Speech dictation language |
 | End-of-turn silence | 500 ms |
 | Extra instructions | empty |
+| Assistant name | `Jarvis` (what it is called and says it is; the plugin stays "Jarvis") |
+| Who answers | realtime; see [Engines](#engines) |
+| Chat model | empty (the app's); `provider/model/effort`, e.g. `github_copilot/gpt-5-mini/low` |
+| Weather place | empty (no weather read ahead) |
+| Tool servers left out of voice turns | `playwright,playwright-pinned,cmd-runner,drawio,kanban.board` |
+
+## Engines
+
+- **Realtime** (default): Voice Live's realtime model hears, thinks and speaks;
+  for live data or actions it asks Precursor's assistant (`ask_precursor`),
+  waits for the reply and says it in its own words.
+- **Hybrid** (prototype): the realtime model stays up front and answers what it
+  can at once, including what was read ahead; a request needing the user's
+  tools becomes a turn of the session chat (its model, tools, approvals), read
+  out sentence by sentence as it is written, in the same voice. The realtime
+  model then knows what was answered. First audio: ~0.5 s for what it knows,
+  ~4 to 6 s for a delegation with warm tool servers.
+- **Chat model** (prototype): Voice Live only listens; every utterance is a
+  turn of the session chat, read out. Simplest, slowest to first audio (~3 s).
+
+The two prototypes need a hook not yet in Precursor (a headless turn's text as
+it streams); without it Jarvis falls back to the realtime engine.
+
+**Read ahead.** When a session opens, Jarvis reads the agenda of today and
+tomorrow and the recent unread mails (WorkIQ, direct reads), and the weather of
+the set place, and warms the user's tool servers, so the most asked questions
+are answered without a tool.
 
 ## Develop
 
