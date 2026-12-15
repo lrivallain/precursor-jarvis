@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Image, Loader2, Search, TriangleAlert } from "lucide-react";
+import { Check, ChevronRight, ExternalLink, Image, Loader2, Search, TriangleAlert } from "lucide-react";
 import type { SectionHost } from "@precursor/host";
 import { openLink } from "./open";
-import type { Entry, Line, Sources, Visual } from "./transcript";
+import { TOOL_LABEL } from "./toolLabels";
+import type { Entry, Line, Sources, ToolRun, Visual } from "./transcript";
 
 const MIN_HEIGHT = 120;
 const MAX_HEIGHT = 2000;
@@ -106,6 +107,60 @@ function SourcesCard({ sources, host }: { sources: Sources; host: SectionHost })
   );
 }
 
+function seconds(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")}`;
+}
+
+/** Re-render every second while `on`, for a live timer. */
+function useTick(on: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!on) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [on]);
+  return now;
+}
+
+/** A tool Jarvis ran: a live timer while it works, then what it brought back, folded. */
+function ToolCard({ run }: { run: ToolRun }) {
+  const running = run.status === "running";
+  const now = useTick(running);
+  const label = TOOL_LABEL[run.name] ?? { running: run.name, done: run.name, Icon: Search };
+  const elapsed = run.startedAt ? seconds((run.endedAt ?? now) - run.startedAt) : null;
+  const head = (
+    <span className="flex min-w-0 items-center gap-2">
+      {running ? (
+        <Loader2 size={13} className="shrink-0 animate-spin text-violet-600 dark:text-violet-300" />
+      ) : (
+        <Check size={13} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
+      )}
+      <label.Icon size={13} className="shrink-0 text-muted" />
+      <span className="truncate">{running ? label.running : label.done}</span>
+      {run.request && <span className="truncate text-muted">· {run.request}</span>}
+      {elapsed && <span className="ml-auto shrink-0 tabular-nums text-muted">{elapsed}</span>}
+    </span>
+  );
+  return (
+    <div className={`rounded-xl border text-xs text-text ${running ? "jarvis-working border-violet-500/40" : "border-border"}`}>
+      {run.output ? (
+        <details className="group">
+          <summary className="flex cursor-pointer list-none items-center gap-1 px-3 py-2">
+            <ChevronRight size={12} className="shrink-0 text-muted transition-transform group-open:rotate-90" />
+            {head}
+          </summary>
+          <div className="max-h-72 overflow-y-auto whitespace-pre-wrap border-t border-border px-3 py-2 leading-relaxed text-muted">
+            {run.output}
+          </div>
+        </details>
+      ) : (
+        <div className="px-3 py-2">{head}</div>
+      )}
+    </div>
+  );
+}
+
 export function EntryView({
   entry,
   host,
@@ -117,5 +172,6 @@ export function EntryView({
 }) {
   if (entry.kind === "visual") return <VisualCard visual={entry} onAsk={onAsk} />;
   if (entry.kind === "sources") return <SourcesCard sources={entry} host={host} />;
+  if (entry.kind === "tool") return <ToolCard run={entry} />;
   return <Bubble line={entry} />;
 }

@@ -36,7 +36,7 @@ de l'utilisateur : ses mails, son agenda, Teams, ses fichiers Microsoft 365 \
 (WorkIQ), GitHub ou tout autre serveur d'outils, ou une analyse plus poussée. \
 Annonce-le en une phrase (« je demande à Precursor, ça peut prendre un \
 moment »), puis résume sa réponse à l'oral. Si une action attend une \
-approbation, dis-le : l'utilisateur la valide dans le chat affiché à l'écran.
+approbation, dis-le : l'utilisateur la valide dans le chat Jarvis (lien à l'écran).
 - Chercher (search_precursor) dès que la réponse dépend du contenu de \
 l'utilisateur : conversations, notes, décisions passées. Annonce-le en quelques \
 mots (« je regarde »), puis réponds à partir de ce que tu trouves.

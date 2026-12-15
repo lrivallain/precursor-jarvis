@@ -16,7 +16,6 @@ from precursor.plugin_api import (
     PluginConversationError,
     SessionLocal,
     ask_assistant,
-    ensure_chat,
     find_conversation,
     read_conversation,
     recent_conversations,
@@ -24,7 +23,6 @@ from precursor.plugin_api import (
     send_to_conversation,
     start_conversation,
 )
-from precursor_jarvis.config import PLUGIN_ID
 from precursor_jarvis.tool_specs import TOOLS
 from precursor_jarvis.visuals import Tell, draw
 
@@ -166,33 +164,32 @@ async def _continue(args: dict[str, Any], _ctx: ToolContext) -> ToolResult:
     return ToolResult(f"Message envoyé à {ref.kind} « {ref.title} », qui s'y met.", opened=ref)
 
 
-#: Where Jarvis's requests to the assistant land, apart from its own transcript.
-WORK_CHAT = "Jarvis · recherches"
 _ASK_TIMEOUT = 150.0
+#: Ends every request Jarvis hands to the assistant: it shapes the reply, and
+#: the page uses it to show the request as a tool card, not as the user's line.
+DELEGATED = "\n\n(Demande transmise par Jarvis, l'assistant vocal"
 _FOR_VOICE = (
-    "\n\n(Demande transmise par Jarvis, l'assistant vocal : réponds de façon concise "
-    "et factuelle, ta réponse sera résumée à l'oral.)"
+    DELEGATED + " : réponds de façon concise et factuelle, ta réponse sera résumée à l'oral.)"
 )
 
 
-async def _ask(args: dict[str, Any], _ctx: ToolContext) -> ToolResult:
+async def _ask(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
+    """A turn of Precursor's assistant in Jarvis's own chat, with the user's MCP servers."""
     request = str(args.get("request", "")).strip()
     if not request:
         return ToolResult("Il faut la demande à transmettre.")
-    async with SessionLocal() as session:
-        work = await ensure_chat(session, f"{PLUGIN_ID}:work", title=WORK_CHAT)
     try:
-        answer = await ask_assistant(work.id, request + _FOR_VOICE, timeout=_ASK_TIMEOUT)
+        answer = await ask_assistant(ctx.chat.id, request + _FOR_VOICE, timeout=_ASK_TIMEOUT)
     except PluginConversationError as exc:
-        return ToolResult(f"Precursor n'a pas pu répondre : {exc}", opened=work)
+        return ToolResult(f"Precursor n'a pas pu répondre : {exc}")
     if answer.awaiting_approval:
         return ToolResult(
-            f"Une action attend l'approbation de l'utilisateur dans le chat « {WORK_CHAT} », "
+            "Une action attend l'approbation de l'utilisateur dans le chat Jarvis, "
             "dont le lien est affiché à l'écran.",
-            opened=work,
+            opened=ctx.chat,
         )
     reply = _FOOTNOTE.sub("", answer.reply).strip() or "Precursor n'a rien répondu."
-    return ToolResult(reply[:_MAX_CHARS], opened=work)
+    return ToolResult(reply[:_MAX_CHARS])
 
 
 async def _visual(args: dict[str, Any], ctx: ToolContext) -> ToolResult:

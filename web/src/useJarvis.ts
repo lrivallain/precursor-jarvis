@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { apiErrorMessage } from "@precursor/host";
 import { jarvisApi, type JarvisStatus } from "./api";
-import { EMPTY, fromHistory, reduce, type Entry } from "./transcript";
+import { EMPTY, historyEntries, reduce, type Entry } from "./transcript";
 import { VoiceSession, type VoiceEvent } from "./voiceSession";
 
 export type Phase = "idle" | "connecting" | "listening" | "hearing" | "thinking" | "speaking";
@@ -34,7 +34,7 @@ export function useJarvis() {
     try {
       const [s, lines] = await Promise.all([jarvisApi.status(), jarvisApi.history(20)]);
       setStatus(s);
-      setEarlier(lines.map((l, i) => fromHistory(`h-${i}`, l.role, l.content)));
+      setEarlier(historyEntries(lines));
     } catch (e) {
       setError(apiErrorMessage(e, "Jarvis is unavailable."));
     }

@@ -34,6 +34,8 @@ SAY = "jarvis.say"
 #: The page's own event: whether Jarvis's audio is playing (for the echo guard).
 PLAYBACK = "jarvis.playback"
 _MAX_SAY = 2000
+#: How much of a tool's result the page shows in its card.
+_SHOWN_OUTPUT = 4000
 
 
 class Upstream(Protocol):
@@ -233,7 +235,10 @@ class Relay:
 
     async def _call(self, item: dict[str, Any]) -> str:
         name = str(item.get("name") or "")
-        await self._tell({"type": "jarvis.tool", "name": name, "status": "running"})
+        call_id = str(item.get("call_id"))
+        await self._tell(
+            {"type": "jarvis.tool", "name": name, "call_id": call_id, "status": "running"}
+        )
         try:
             arguments = self._arguments.pop(str(item.get("call_id")), None)
             result = await run_tool(name, arguments or str(item.get("arguments") or ""), self.tools)
@@ -258,9 +263,10 @@ class Relay:
             {
                 "type": "jarvis.tool",
                 "name": name,
+                "call_id": call_id,
                 "status": "done",
                 "opened": asdict(opened) if opened else None,
-                "output": output[:300],
+                "output": output[:_SHOWN_OUTPUT],
             }
         )
         return name

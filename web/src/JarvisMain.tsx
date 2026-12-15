@@ -1,20 +1,11 @@
 import { useEffect, useRef } from "react";
-import { BookOpen, Bot, Hand, MessageSquare, Hash, Search, History, Rocket, Send, Sparkles, Wrench } from "lucide-react";
+import { Bot, Hand, MessageSquare, Hash, Sparkles } from "lucide-react";
 import type { SectionHost } from "@precursor/host";
 import { EntryView } from "./Entries";
 import { JarvisOrb } from "./JarvisOrb";
 import { openConversation } from "./open";
+import { TOOL_LABEL } from "./toolLabels";
 import { useJarvisContext } from "./context";
-
-const TOOL_LABEL: Record<string, { label: string; Icon: typeof Search }> = {
-  search_precursor: { label: "Recherche dans Precursor…", Icon: Search },
-  recent_conversations: { label: "Coup d'œil aux conversations récentes…", Icon: History },
-  read_conversation: { label: "Lecture de la conversation…", Icon: BookOpen },
-  open_conversation: { label: "Recherche de la conversation…", Icon: History },
-  ask_precursor: { label: "Precursor s'en occupe (outils, Microsoft 365…)", Icon: Wrench },
-  start_conversation: { label: "Lancement d'une conversation…", Icon: Rocket },
-  continue_conversation: { label: "Envoi à la conversation…", Icon: Send },
-};
 
 const KIND_ICON = { topic: Hash, chat: MessageSquare, agent: Bot } as const;
 
@@ -36,7 +27,7 @@ export function JarvisMain({ host }: { host: SectionHost }) {
         <div className="flex h-8 items-center gap-2 text-xs text-muted">
           {tool ? (
             <span className="flex items-center gap-1.5 text-violet-600 dark:text-violet-300">
-              <tool.Icon size={14} /> {tool.label}
+              <tool.Icon size={14} /> {tool.running}
             </span>
           ) : phase === "speaking" ? (
             <button

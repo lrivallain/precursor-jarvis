@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY, conversationIdIn, fromHistory, reduce } from "./transcript";
+import { EMPTY, conversationIdIn, fromHistory, historyEntries, reduce } from "./transcript";
 
 describe("transcript", () => {
   it("folds deltas into one live line, then settles it", () => {
@@ -15,6 +15,15 @@ describe("transcript", () => {
     expect(s.entries).toHaveLength(0);
     s = reduce(s, { type: "conversation.item.input_audio_transcription.completed", item_id: "u", transcript: "Salut" });
     expect(s.entries).toEqual([{ kind: "line", id: "u-u", role: "user", text: "Salut", live: false }]);
+  });
+
+  it("puts a long tool in the timeline, live then done with its output", () => {
+    let s = reduce(EMPTY, { type: "jarvis.tool", name: "ask_precursor", call_id: "c1", status: "running" });
+    expect(s.entries[0]).toMatchObject({ kind: "tool", id: "t-c1", status: "running" });
+    s = reduce(s, { type: "jarvis.tool", name: "ask_precursor", call_id: "c1", status: "done", output: "Deux réunions." });
+    expect(s.entries[0]).toMatchObject({ status: "done", output: "Deux réunions." });
+    const quick = reduce(EMPTY, { type: "jarvis.tool", name: "suggest_followups", call_id: "c2", status: "running" });
+    expect(quick.entries).toEqual([]);
   });
 
   it("tracks the running tool and what it opened, once each", () => {
@@ -97,6 +106,18 @@ describe("history", () => {
       url: "/raw/canvas/abc/mon%20plan.canvas.html",
     });
     expect(fromHistory("h2", "user", "```canvas\nx\n```")).toMatchObject({ kind: "line" });
+  });
+
+  it("folds a request handed to Precursor and its reply into one card", () => {
+    const entries = historyEntries([
+      { role: "assistant", content: "Je demande à Precursor." },
+      { role: "user", content: "Mon agenda ?\n\n(Demande transmise par Jarvis, l'assistant vocal : …)" },
+      { role: "assistant", content: "" },
+      { role: "assistant", content: "Deux réunions." },
+      { role: "assistant", content: "Tu as deux réunions." },
+    ]);
+    expect(entries.map((e) => e.kind)).toEqual(["line", "tool", "line"]);
+    expect(entries[1]).toMatchObject({ name: "ask_precursor", request: "Mon agenda ?", output: "Deux réunions." });
   });
 
   it("finds a conversation id in a link", () => {

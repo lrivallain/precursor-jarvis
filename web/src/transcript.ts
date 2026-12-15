@@ -35,7 +35,21 @@ export interface Sources {
   hits: Hit[];
 }
 
-export type Entry = Line | Visual | Sources;
+/** A tool Jarvis ran: live while it runs, then folded with what it returned. */
+export interface ToolRun {
+  kind: "tool";
+  id: string;
+  name: string;
+  status: "running" | "done";
+  /** When it started and ended, in ms (Date.now()); absent for past runs. */
+  startedAt?: number;
+  endedAt?: number;
+  /** What Jarvis asked, for a request handed to Precursor. */
+  request?: string;
+  output?: string;
+}
+
+export type Entry = Line | Visual | Sources | ToolRun;
 
 export interface Opened {
   kind: "topic" | "chat" | "agent";
@@ -93,6 +107,31 @@ function visual(state: TranscriptState, ev: Ev): TranscriptState {
   return { ...state, entries };
 }
 
+/** Tools whose run is worth a card in the timeline (the others show their result). */
+const CARDED = new Set(["ask_precursor", "read_conversation", "continue_conversation", "start_conversation"]);
+
+function toolEvent(state: TranscriptState, ev: Ev): TranscriptState {
+  const name = str(ev.name);
+  const id = `t-${str(ev.call_id) || name}`;
+  if (ev.status === "running") {
+    const entries = CARDED.has(name)
+      ? [...state.entries, { kind: "tool", id, name, status: "running", startedAt: Date.now() } as ToolRun]
+      : state.entries;
+    return { ...state, tool: name, entries };
+  }
+  const opened = ev.opened as Opened | null | undefined;
+  const known = opened && state.opened.some((o) => o.public_id === opened.public_id);
+  const entries = state.entries.map((e) =>
+    e.id === id && e.kind === "tool" ? { ...e, status: "done" as const, endedAt: Date.now(), output: str(ev.output) } : e,
+  );
+  return {
+    ...state,
+    tool: null,
+    entries,
+    opened: opened && !known ? [opened, ...state.opened] : state.opened,
+  };
+}
+
 let said = 0;
 
 export function reduce(state: TranscriptState, ev: Ev): TranscriptState {
@@ -129,16 +168,8 @@ export function reduce(state: TranscriptState, ev: Ev): TranscriptState {
         ...state,
         entries: upsert(state.entries, `a-${str(ev.item_id)}`, "assistant", (t) => str(ev.transcript) || t, false),
       };
-    case "jarvis.tool": {
-      if (ev.status === "running") return { ...state, tool: str(ev.name) };
-      const opened = ev.opened as Opened | null | undefined;
-      const known = opened && state.opened.some((o) => o.public_id === opened.public_id);
-      return {
-        ...state,
-        tool: null,
-        opened: opened && !known ? [opened, ...state.opened] : state.opened,
-      };
-    }
+    case "jarvis.tool":
+      return toolEvent(state, ev);
     // Jarvis heard itself: its turn and the reply it got are not real.
     case "jarvis.echo": {
       const gone = new Set([`u-${str(ev.item_id)}`]);
@@ -162,6 +193,8 @@ export function reduce(state: TranscriptState, ev: Ev): TranscriptState {
 }
 
 const CANVAS_FENCE = /^([\s\S]*?)\n*```canvas\n([^\n]+)\n```\s*$/;
+/** How a request Jarvis handed to Precursor ends (see the plugin's tools.py). */
+const DELEGATED = "\n\n(Demande transmise par Jarvis";
 
 /** A stored line, or the visual a stored canvas fence stands for. */
 export function fromHistory(id: string, role: Role, content: string): Entry {
@@ -169,6 +202,26 @@ export function fromHistory(id: string, role: Role, content: string): Entry {
   if (!m) return { kind: "line", id, role, text: content };
   const path = m[2].trim().split("/").map(encodeURIComponent).join("/");
   return { kind: "visual", id, title: m[1].trim() || "Visuel", status: "ready", url: `/raw/canvas/${path}` };
+}
+
+/** The stored chat as timeline entries: a request to Precursor and its reply fold into one card. */
+export function historyEntries(lines: { role: Role; content: string }[]): Entry[] {
+  const out: Entry[] = [];
+  lines.forEach((line, i) => {
+    if (!line.content.trim()) return;
+    const at = line.role === "user" ? line.content.indexOf(DELEGATED) : -1;
+    if (at !== -1) {
+      out.push({ kind: "tool", id: `h-${i}`, name: "ask_precursor", status: "done", request: line.content.slice(0, at) });
+      return;
+    }
+    const last = out.at(-1);
+    if (line.role === "assistant" && last?.kind === "tool" && last.output === undefined) {
+      last.output = line.content;
+      return;
+    }
+    out.push(fromHistory(`h-${i}`, line.role, line.content));
+  });
+  return out;
 }
 
 /** The public id in a link, when it points at a conversation. */

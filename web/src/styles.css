@@ -58,3 +58,14 @@
   mask-image: linear-gradient(to bottom, #000 0, transparent 100%);
   -webkit-mask-image: linear-gradient(to bottom, #000 0, transparent 100%);
 }
+
+/* A tool at work: a light sweeping across its card. */
+@keyframes jarvis-sweep {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+.jarvis-working {
+  background-image: linear-gradient(90deg, transparent 30%, rgb(139 92 246 / 0.12) 50%, transparent 70%);
+  background-size: 200% 100%;
+  animation: jarvis-sweep 2.2s linear infinite;
+}
