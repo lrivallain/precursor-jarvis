@@ -120,24 +120,38 @@ async def use_model(session: AsyncSession, chat: ConversationRef, spec: str) -> 
         await session.commit()
 
 
+async def name_session(chat: ConversationRef) -> str | None:
+    """Name the session (and its chat) from what was said, if it still has its default
+    name and enough was said; the new name, or None."""
+    try:
+        async with SessionLocal() as session:
+            current = await owned(session, chat.public_id)
+            if current is None or not is_default_title(current.title):
+                return None
+            prompt = title_prompt(await recent_chat_messages(session, chat.id, limit=_TITLE_FROM))
+            if prompt is None:
+                return None
+            title = clean_title(
+                await generate_text(
+                    session, system=_TITLE_SYSTEM, prompt=prompt, usage_source="jarvis"
+                )
+            )
+            if not title:
+                return None
+            await rename_chat(session, PLUGIN_ID, chat.public_id, title)
+            return title
+    except (LLMCallFailed, PluginConversationError) as exc:
+        logger.info("Jarvis session left as is: %s", exc)
+        return None
+
+
 async def close_session(chat: ConversationRef) -> None:
     """Delete the session if nothing was said, else name it if it still has its default name."""
     try:
         async with SessionLocal() as session:
             if await discard_chat(session, PLUGIN_ID, chat.public_id):
                 return
-            current = await owned(session, chat.public_id)
-            if current is None or not is_default_title(current.title):
-                return
-            prompt = title_prompt(await recent_chat_messages(session, chat.id, limit=_TITLE_FROM))
-            if prompt is None:
-                return
-            title = clean_title(
-                await generate_text(
-                    session, system=_TITLE_SYSTEM, prompt=prompt, usage_source="jarvis"
-                )
-            )
-            if title:
-                await rename_chat(session, PLUGIN_ID, chat.public_id, title)
-    except (LLMCallFailed, PluginConversationError) as exc:
+    except PluginConversationError as exc:
         logger.info("Jarvis session left as is: %s", exc)
+        return
+    await name_session(chat)

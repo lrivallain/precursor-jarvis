@@ -43,6 +43,10 @@ SAY = "jarvis.say"
 PLAYBACK = "jarvis.playback"
 #: The page's own event: pause or resume listening (the orb, a shortcut).
 LISTENING = "jarvis.listening"
+#: To the page: the session got its name (``public_id``, ``title``).
+NAMED = "jarvis.named"
+#: The user's turns after which the session is named from what was said.
+NAME_AFTER = 3
 _MAX_SAY = 2000
 #: How much of a tool's result the page shows in its card.
 _SHOWN_OUTPUT = 4000
@@ -107,6 +111,8 @@ class Relay:
         self.user_speaking = False
         #: What the user said last, as transcribed (handed along with a delegation).
         self.last_heard = ""
+        #: The user's lines stored so far (the session is named after NAME_AFTER).
+        self._said = 0
 
     async def run(self) -> None:
         tasks = [asyncio.create_task(self._down()), asyncio.create_task(self._up())]
@@ -459,6 +465,18 @@ class Relay:
             await append_chat_message(
                 session, self.chat.id, role, text, kind=VOICE if role == "assistant" else HEARD
             )
+        if role == "user":
+            self._said += 1
+            if self._said == NAME_AFTER:
+                self.tools.spawn(self._name())
+
+    async def _name(self) -> None:
+        """A few turns in, the session (and its chat) get a name from what was said."""
+        from precursor_jarvis import sessions  # deferred: sessions pulls in the app's chats
+
+        title = await sessions.name_session(self.chat)
+        if title:
+            await self._tell({"type": NAMED, "public_id": self.chat.public_id, "title": title})
 
     async def tell(self, event: dict[str, Any]) -> None:
         """Send ``event`` to the page (for helpers working for this relay)."""

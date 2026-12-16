@@ -9,7 +9,8 @@
  */
 
 import { apiErrorMessage } from "@precursor/host";
-import type { SectionHost } from "@precursor/host";
+import type { OverlayHost, SectionHost } from "@precursor/host";
+import { PLUGIN_ID } from "./ids";
 import { jarvisApi, type JarvisSession, type JarvisStatus } from "./api";
 import { openConversation } from "./open";
 import { EMPTY, historyEntries, reduce, type Entry, type Opened, type TranscriptState } from "./transcript";
@@ -194,7 +195,21 @@ export class JarvisStore {
     this.voice?.interrupt();
   }
 
-  /** The Jarvis section's host, once it is on screen (to open a session as a chat). */
+  /** The overlay's host (always mounted): opens the Jarvis section from anywhere. */
+  private overlayHost: OverlayHost | null = null;
+
+  setOverlayHost(host: OverlayHost | null): void {
+    this.overlayHost = host;
+  }
+
+  /** Show a session in the Jarvis section, from anywhere (its link, the dock in a chat). */
+  openSession(publicId: string): void {
+    void this.view(publicId);
+    if (this.overlayHost) this.overlayHost.openSection(PLUGIN_ID);
+    else window.location.assign(sessionPath(publicId));
+  }
+
+    /** The Jarvis section's host, once it is on screen (to open a session as a chat). */
   private host: SectionHost | null = null;
 
   setHost(host: SectionHost | null): void {
@@ -326,6 +341,8 @@ export class JarvisStore {
     if (ev.type === "jarvis.hush") voice.hush();
     if (ev.type === "jarvis.paused" && ev.paused) voice.hush();
     if (ev.type === "jarvis.command") this.onCommand(voice, String(ev.name));
+    // A few turns in, the session got a name from what was said.
+    if (ev.type === "jarvis.named") void this.reloadSessions();
     this.set({ phase: nextPhase(this.state.phase, ev) });
     this.dispatch(ev);
   }
@@ -338,3 +355,8 @@ export class JarvisStore {
 }
 
 export const jarvis = new JarvisStore();
+
+/** A session's own address: the Jarvis section with the session's id. */
+export function sessionPath(publicId: string): string {
+  return `/${PLUGIN_ID}/${encodeURIComponent(publicId)}`;
+}

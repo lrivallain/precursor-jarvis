@@ -6,6 +6,7 @@ import { SessionControls } from "./SessionControls";
 import { EntryView } from "./Entries";
 import { JarvisOrb } from "./JarvisOrb";
 import { ModeSwitch } from "./ModeSwitch";
+import { InJarvisSection } from "./sectionContext";
 import { openConversation } from "./open";
 import { assistantName } from "./names";
 import { TOOL_LABEL } from "./toolLabels";
@@ -23,6 +24,7 @@ export function JarvisMain({ host }: { host: SectionHost }) {
     jarvis.setHost(host);
     return () => jarvis.setHost(null);
   }, [host]);
+  useSessionAddress(host, viewing);
 
   if (!ChatView) {
     return (
@@ -40,13 +42,37 @@ export function JarvisMain({ host }: { host: SectionHost }) {
         // canvases, tool calls, approvals, links); the voice dock sits above its
         // composer (JarvisStrip).
         <div className="flex min-h-0 flex-1 flex-col">
-          <ChatView key={viewing} publicId={viewing} onArchived={() => jarvis.clearView()} />
+          <InJarvisSection.Provider value>
+            <ChatView key={viewing} publicId={viewing} onArchived={() => jarvis.clearView()} />
+          </InJarvisSection.Provider>
         </div>
       ) : (
         <Welcome />
       )}
     </div>
   );
+}
+
+/**
+ * The session on screen is the section's address (`/jarvis/<id>`): a link opens
+ * it, back and forward move between sessions, picking one updates the address.
+ */
+function useSessionAddress(host: SectionHost, viewing: string | null): void {
+  const fromUrl = host.segments[0] ?? null;
+  const applied = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (fromUrl !== applied.current) {
+      applied.current = fromUrl;
+      if (fromUrl && fromUrl !== viewing) {
+        void jarvis.view(fromUrl);
+        return;
+      }
+    }
+    if (viewing !== fromUrl) {
+      applied.current = viewing;
+      host.navigate(viewing ? [viewing] : [], undefined, { push: false });
+    }
+  }, [fromUrl, viewing, host]);
 }
 
 /** No session yet: the orb, and how to start. */

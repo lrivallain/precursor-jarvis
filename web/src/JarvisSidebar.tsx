@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Archive, MessageSquare, Pencil, Plus, Radio, Settings2 } from "lucide-react";
+import { Archive, Check, Link2, MessageSquare, Pencil, Plus, Radio, Settings2 } from "lucide-react";
 import { useConfirm, type SectionHost } from "@precursor/host";
 import type { JarvisSession } from "./api";
 import { PHASE_LABEL } from "./JarvisOrb";
-import { jarvis } from "./jarvisStore";
+import { jarvis, sessionPath } from "./jarvisStore";
 import { openConversation } from "./open";
 import { useJarvis } from "./useJarvis";
 import { PLUGIN_ID } from "./ids";
@@ -57,6 +57,12 @@ function SessionRow({
 }) {
   const confirm = useConfirm();
   const [editing, setEditing] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copyLink = async () => {
+    await navigator.clipboard.writeText(new URL(sessionPath(session.public_id), window.location.origin).href);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1500);
+  };
   const [title, setTitle] = useState(session.title);
 
   const save = async () => {
@@ -114,6 +120,15 @@ function SessionRow({
           onClick={() => openConversation(host, session)}
         >
           <MessageSquare size={13} />
+        </button>
+        <button
+          type="button"
+          className={icon}
+          aria-label="Copier le lien"
+          data-tooltip={copied ? "Lien copié" : "Copier le lien"}
+          onClick={() => void copyLink()}
+        >
+          {copied ? <Check size={13} /> : <Link2 size={13} />}
         </button>
         <button
           type="button"

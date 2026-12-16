@@ -1,10 +1,11 @@
-import type { ReactNode } from "react";
-import { Bot, Check, Hash, Hand, MessageSquare, MessageSquareShare, Mic, Pause, PhoneOff, Play, Plus, RotateCcw, ShieldQuestion, Sparkles, X, type LucideIcon } from "lucide-react";
+import { useContext, type ReactNode } from "react";
+import { AudioLines, Bot, Check, Hash, Hand, MessageSquare, MessageSquareShare, Mic, Pause, PhoneOff, Play, Plus, RotateCcw, ShieldQuestion, Sparkles, X, type LucideIcon } from "lucide-react";
 import { dockStatus } from "./dock";
 import { EntryView } from "./Entries";
 import { JarvisOrb } from "./JarvisOrb";
 import { jarvis, type Phase } from "./jarvisStore";
 import { ModeSwitch } from "./ModeSwitch";
+import { InJarvisSection } from "./sectionContext";
 import { assistantName } from "./names";
 import { stripEntries } from "./strip";
 import { TOOL_LABEL } from "./toolLabels";
@@ -71,9 +72,13 @@ function orbHint(phase: Phase, holding: boolean, resume: string | null): string 
 
 /** The buttons that fit the moment: the main one as a pill, the others as icons. */
 function Actions({ phase, viewing, past }: { phase: Phase; viewing: string | null; past: boolean }) {
-  const chat = viewing && phase !== "connecting" ? (
+  // In the Jarvis section, the session opens as a chat; in a chat, in the Jarvis section.
+  const inSection = useContext(InJarvisSection);
+  const chat = !viewing || phase === "connecting" ? null : inSection ? (
     <DockButton icon={MessageSquareShare} label="Ouvrir dans Chats" onClick={() => void jarvis.openAsChat(viewing)} />
-  ) : null;
+  ) : (
+    <DockButton icon={AudioLines} label="Ouvrir la session vocale" onClick={() => jarvis.openSession(viewing)} />
+  );
   if (phase === "idle") {
     return past && viewing ? (
       <>

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import type { OverlayHost } from "@precursor/host";
 import { useDragPosition } from "./dragPosition";
 import { JarvisOrb, PHASE_LABEL } from "./JarvisOrb";
@@ -17,6 +18,11 @@ const SIZE = 56;
  */
 export function MiniOrb({ host }: { host: OverlayHost }) {
   const { phase, live, transcript, status: jarvisStatus } = useJarvis();
+  // Mounted app-wide: lets the store open the Jarvis section from anywhere.
+  useEffect(() => {
+    jarvis.setOverlayHost(host);
+    return () => jarvis.setOverlayHost(null);
+  }, [host]);
   const { pos, moved, handlers } = useDragPosition("precursor.jarvis.miniOrb", SIZE, (vp) => ({
     x: vp.width - SIZE - 96,
     y: vp.height - SIZE - 22,
