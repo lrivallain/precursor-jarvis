@@ -16,7 +16,9 @@ const KIND_ICON = { topic: Hash, chat: MessageSquare, agent: Bot } as const;
 const ChatView = precursor.ChatView;
 
 export function JarvisMain({ host }: { host: SectionHost }) {
-  const { status, phase, error, transcript, viewing, transcriptOf, sessions } = useJarvis();
+  const { status, phase, error, transcript, viewing, transcriptOf, sessions, mode, talking } = useJarvis();
+  // Push to talk: while live, the orb is held to talk (Space does the same).
+  const holding = mode === "push_to_talk" && phase !== "idle" && phase !== "connecting" && phase !== "paused";
   const current = viewing !== null && viewing === transcriptOf;
   const past = phase === "idle" && viewing !== null && !current;
   const title = sessions.find((s) => s.public_id === viewing)?.title;
@@ -25,7 +27,15 @@ export function JarvisMain({ host }: { host: SectionHost }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="relative z-10 flex flex-col items-center gap-3 px-6 pt-6 pb-1">
-        <JarvisOrb phase={phase} working={tool !== null} levels={jarvis.levels} hint={ORB_HINT[orbHint(phase)]} onClick={() => orbClick(phase)} />
+        <JarvisOrb
+          phase={phase}
+          working={tool !== null}
+          levels={jarvis.levels}
+          hint={holding ? "Maintenir pour parler (ou la touche Espace)" : ORB_HINT[orbHint(phase)]}
+          onClick={() => orbClick(phase)}
+          onHold={holding ? (down) => jarvis.talk(down) : undefined}
+          caption={holding && phase === "listening" ? (talking ? "Je vous écoute…" : "Maintenez pour parler") : undefined}
+        />
         <div className="flex h-8 items-center gap-2 text-xs text-muted">
           {tool ? (
             <span className="flex items-center gap-1.5 text-violet-600 dark:text-violet-300">
@@ -37,7 +47,7 @@ export function JarvisMain({ host }: { host: SectionHost }) {
               onClick={() => jarvis.interrupt()}
               className="flex items-center gap-1.5 rounded-full border border-border px-3 py-1 hover:bg-violet-500/10"
             >
-              <Hand size={14} /> Interrompre
+              <Hand size={14} /> Interrompre (Espace)
             </button>
           ) : phase === "idle" ? (
             <span>

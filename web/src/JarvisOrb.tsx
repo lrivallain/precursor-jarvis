@@ -103,6 +103,8 @@ export function JarvisOrb({
   glass = true,
   hint,
   ignoreClick,
+  onHold,
+  caption,
 }: {
   phase: Phase;
   /** A tool is running for Jarvis (Precursor at work), whatever the phase. */
@@ -118,6 +120,10 @@ export function JarvisOrb({
   hint: string;
   /** True when a click is the end of a drag, to be ignored. */
   ignoreClick?: () => boolean;
+  /** Push to talk: pressing the orb holds the microphone open, instead of a click. */
+  onHold?: (down: boolean) => void;
+  /** Replaces the phase in the middle (push to talk says how to talk). */
+  caption?: string;
 }) {
   const canvas = useOrbCanvas(phase, working, levels, size, glass);
   const action = centerAction(phase);
@@ -130,7 +136,17 @@ export function JarvisOrb({
     <div style={{ width: size, height: size }} className="jarvis-orb group/orb relative shrink-0">
       <button
         type="button"
-        onClick={clicked(onClick)}
+        onClick={onHold ? undefined : clicked(onClick)}
+        onPointerDown={
+          onHold
+            ? (e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                onHold(true);
+              }
+            : undefined
+        }
+        onPointerUp={onHold ? () => onHold(false) : undefined}
+        onPointerCancel={onHold ? () => onHold(false) : undefined}
         aria-label={hint}
         data-tooltip={hint}
         className="absolute inset-0 grid place-items-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40"
@@ -142,7 +158,7 @@ export function JarvisOrb({
               action ? "group-hover/orb:opacity-0" : ""
             }`}
           >
-            {orbLabel(phase, working)}
+            {caption ?? orbLabel(phase, working)}
           </span>
         )}
       </button>

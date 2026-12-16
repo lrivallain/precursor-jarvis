@@ -11,7 +11,8 @@
 import { apiErrorMessage } from "@precursor/host";
 import { jarvisApi, type JarvisSession, type JarvisStatus } from "./api";
 import { EMPTY, historyEntries, reduce, type Entry, type TranscriptState } from "./transcript";
-import { VoiceSession, type VoiceEvent } from "./voiceSession";
+import { isTyping, spaceAction } from "./listenKeys";
+import { VoiceSession, type ListenMode, type VoiceEvent } from "./voiceSession";
 
 export type Phase = "idle" | "connecting" | "listening" | "hearing" | "thinking" | "speaking" | "paused";
 
@@ -28,6 +29,10 @@ export interface JarvisState {
   phase: Phase;
   error: string | null;
   transcript: TranscriptState;
+  /** How the live session's microphone listens. */
+  mode: ListenMode;
+  /** Push to talk: Space or the orb is held. */
+  talking: boolean;
 }
 
 /** What the user sees of the phase, from the session's events. */
@@ -58,6 +63,8 @@ const INITIAL: JarvisState = {
   phase: "idle",
   error: null,
   transcript: EMPTY,
+  mode: "speakers",
+  talking: false,
 };
 
 type Listener = () => void;
@@ -135,8 +142,10 @@ export class JarvisStore {
       transcriptOf: null,
       ...(resuming ? {} : { viewing: null, earlier: [] }),
     });
-    // Read now: the barge-in setting may have changed since the page loaded.
+    // Read now: the listening mode may have changed since the page loaded.
     const status = await jarvisApi.status().catch(() => this.state.status);
+    const mode: ListenMode = status?.listen_mode ?? "speakers";
+    this.set({ mode, talking: false });
     const voice = new VoiceSession(
       {
         onEvent: (ev) => this.onEvent(voice, ev),
@@ -148,6 +157,7 @@ export class JarvisStore {
         onClosed: () => {
           if (this.voice !== voice) return;
           this.voice = null;
+          this.unbindKeys();
           this.set({
             phase: "idle",
             live: null,
@@ -158,9 +168,10 @@ export class JarvisStore {
         },
       },
       resuming,
-      status?.barge_in ?? false,
+      mode,
     );
     this.voice = voice;
+    this.bindKeys();
     try {
       await voice.start();
     } catch (e) {
@@ -179,6 +190,48 @@ export class JarvisStore {
 
   interrupt(): void {
     this.voice?.interrupt();
+  }
+
+  /** Push to talk: hold the microphone open (Space, or the orb held down). */
+  talk(on: boolean): void {
+    if (!this.voice || this.state.talking === on) return;
+    this.voice.setTalking(on);
+    this.set({ talking: on });
+  }
+
+  private keys: { down: (e: KeyboardEvent) => void; up: (e: KeyboardEvent) => void; blur: () => void } | null = null;
+
+  /** Space, anywhere in the app but a text field, while a session is live. */
+  private bindKeys(): void {
+    this.unbindKeys();
+    const down = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const action = spaceAction(this.state.mode, this.state.phase, isTyping(e.target));
+      if (!action) return;
+      e.preventDefault();
+      if (e.repeat) return;
+      if (action === "talk") this.talk(true);
+      else this.interrupt();
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || !this.state.talking) return;
+      e.preventDefault();
+      this.talk(false);
+    };
+    // A key released while the window had no focus never comes back as keyup.
+    const blur = () => this.talk(false);
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", blur);
+    this.keys = { down, up, blur };
+  }
+
+  private unbindKeys(): void {
+    if (!this.keys) return;
+    window.removeEventListener("keydown", this.keys.down);
+    window.removeEventListener("keyup", this.keys.up);
+    window.removeEventListener("blur", this.keys.blur);
+    this.keys = null;
   }
 
   /** Pause or resume listening (the orb while live, or a voice command). */

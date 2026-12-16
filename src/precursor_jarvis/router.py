@@ -82,7 +82,7 @@ async def jarvis_status(session: AsyncSession = Depends(get_session)) -> JarvisS
         model=settings.model,
         voice=settings.voice,
         assistant_name=settings.assistant_name,
-        barge_in=settings.barge_in,
+        listen_mode=settings.listen_mode,
     )
 
 

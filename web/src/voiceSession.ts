@@ -13,6 +13,12 @@ import { CAPTURE_WORKLET, SAMPLE_RATE, fromBase64, pcm16ToFloat, toBase64 } from
 
 export type VoiceEvent = { type: string; [key: string]: unknown };
 
+/**
+ * How the microphone listens: always, the voice cutting Jarvis off (a headset);
+ * shut while Jarvis is heard (speakers); only while Space or the orb is held.
+ */
+export type ListenMode = "headset" | "speakers" | "push_to_talk";
+
 export interface VoiceSessionHandlers {
   onEvent: (event: VoiceEvent) => void;
   /** Whether Jarvis's audio is playing, as it starts and drains. */
@@ -47,17 +53,25 @@ export class VoiceSession {
   private playHead = 0;
   private sources = new Set<AudioBufferSourceNode>();
   private gate: BargeGate;
+  /** Push to talk: Space or the orb is held. */
+  private talking = false;
 
   /**
    * `resuming`: the public id of a past session to continue, else a new one starts.
-   * `bargeIn`: let the user's voice cut Jarvis off (a headset); else half-duplex.
+   * `mode`: how the microphone listens (see `ListenMode`).
    */
   constructor(
     private readonly handlers: VoiceSessionHandlers,
     private readonly resuming: string | null = null,
-    bargeIn = false,
+    private readonly mode: ListenMode = "speakers",
   ) {
-    this.gate = new BargeGate({ ...GATE_DEFAULTS, bargeIn });
+    this.gate = new BargeGate({ ...GATE_DEFAULTS, bargeIn: mode === "headset" });
+  }
+
+  /** Push to talk: open the microphone while held (cutting Jarvis off first). */
+  setTalking(on: boolean): void {
+    if (on && this.playing) this.interrupt();
+    this.talking = on;
   }
 
   async start(): Promise<void> {
@@ -91,7 +105,13 @@ export class VoiceSession {
       // While Jarvis is heard (and its tail), the gate decides what gets through.
       const latencyMs = ((ctx.outputLatency || 0) + (ctx.baseLatency || 0)) * 1000;
       const played = this.rawRms(this.outLevel);
-      for (const frame of this.gate.push(new Int16Array(e.data), this.playing, performance.now(), played, latencyMs)) {
+      const captured = new Int16Array(e.data);
+      // Push to talk: only what is said while held; the silence after ends the turn.
+      const frames =
+        this.mode === "push_to_talk"
+          ? [this.talking ? captured : new Int16Array(captured.length)]
+          : this.gate.push(captured, this.playing, performance.now(), played, latencyMs);
+      for (const frame of frames) {
         ws.send(JSON.stringify({ type: "input_audio_buffer.append", audio: toBase64(frame.buffer as ArrayBuffer) }));
       }
     };

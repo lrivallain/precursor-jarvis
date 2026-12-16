@@ -27,6 +27,7 @@ REALTIME_MODELS = (
 DEFAULT_VOICE = "fr-FR-Vivienne:DragonHDLatestNeural"
 
 
+ListenMode = Literal["headset", "speakers", "push_to_talk"]
 PreloadKind = Literal["agenda", "mails", "teams", "tasks", "files", "custom"]
 #: When a read is made: every session, mornings only, or when a meeting is near.
 PreloadWhen = Literal["open", "morning", "meeting"]
@@ -67,10 +68,11 @@ class JarvisSettings(BaseModel):
     language: str = ""
     #: Silence that ends the user's turn. Lower answers faster, higher cuts less.
     silence_ms: int = Field(default=500, ge=200, le=2000)
-    #: The user's voice may cut the assistant off (a headset). Off, the
-    #: microphone is shut while the assistant is heard: on speakers, no echo
-    #: filter keeps its own voice out reliably.
-    barge_in: bool = False
+    #: How the microphone listens. "headset": always, the voice cuts the
+    #: assistant off. "speakers": shut while the assistant is heard (no echo
+    #: filter keeps its own voice out reliably on speakers); Space or the orb
+    #: cut it off. "push_to_talk": only while Space or the orb is held.
+    listen_mode: ListenMode = "speakers"
     #: Appended to Jarvis's own instructions.
     extra_instructions: str = ""
     #: Who answers: Voice Live's realtime model (fast, delegates to Precursor for
@@ -114,6 +116,8 @@ async def load_settings(session: AsyncSession) -> JarvisSettings:
     clean = {
         k: v for k, v in raw.items() if k in JarvisSettings.model_fields and v not in ("", None)
     }
+    if "listen_mode" not in clean and raw.get("barge_in") is True:
+        clean["listen_mode"] = "headset"  # the setting it replaced
     preloads = valid_preloads(clean.pop("preloads", None))
     try:
         settings = JarvisSettings.model_validate(clean)

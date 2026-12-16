@@ -2,6 +2,7 @@ import { request } from "@precursor/host";
 import type { Catalogue, Draft, Measure, Preload, Suggestion } from "./preloads";
 import type { VoiceOption } from "./settingsChoices";
 import type { Opened, Role } from "./transcript";
+import type { ListenMode } from "./voiceSession";
 
 export interface JarvisStatus {
   ready: boolean;
@@ -10,8 +11,8 @@ export interface JarvisStatus {
   voice: string;
   /** What the assistant is called (a setting; the plugin stays "Jarvis"). */
   assistant_name?: string;
-  /** The user's voice may cut the assistant off (a headset); else half-duplex. */
-  barge_in?: boolean;
+  /** How the microphone listens (absent on an older plugin backend: speakers). */
+  listen_mode?: ListenMode;
 }
 
 export interface Choice {

@@ -197,3 +197,21 @@ def test_a_custom_read_keeps_one_lean_line_per_graph_item() -> None:
     text = prefetch.custom_text(Preload(id="c", kind="custom", label="Envoyés"), answer)
     assert text == 'Envoyés :\n- {"subject": "Devis"}'
     assert prefetch.compact("  du   texte ") == "du texte"
+
+
+async def test_the_old_barge_in_setting_becomes_the_headset_mode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from precursor_jarvis import config
+
+    stored: dict[str, Any] = {"barge_in": True}
+
+    async def read(_s: Any, _id: str) -> dict[str, Any]:
+        return stored
+
+    monkeypatch.setattr(config, "read_plugin_settings", read)
+    assert (await config.load_settings(None)).listen_mode == "headset"  # type: ignore[arg-type]
+    stored = {"barge_in": True, "listen_mode": "push_to_talk"}
+    assert (await config.load_settings(None)).listen_mode == "push_to_talk"  # type: ignore[arg-type]
+    stored = {}
+    assert (await config.load_settings(None)).listen_mode == "speakers"  # type: ignore[arg-type]

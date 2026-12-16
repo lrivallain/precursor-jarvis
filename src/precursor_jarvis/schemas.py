@@ -25,8 +25,8 @@ class JarvisStatus(BaseModel):
     voice: str
     #: What the assistant is called (a setting; the plugin stays "Jarvis").
     assistant_name: str = "Jarvis"
-    #: The user's voice may cut the assistant off; else the page is half-duplex.
-    barge_in: bool = False
+    #: How the page's microphone listens (``config.JarvisSettings.listen_mode``).
+    listen_mode: Literal["headset", "speakers", "push_to_talk"] = "speakers"
 
 
 class Choice(BaseModel):
