@@ -83,7 +83,7 @@ def streams_turns() -> bool:
 
 
 async def _refresh() -> None:
-    await prefetch.AGENDA.load()
+    await prefetch.BRIEFING.load()
 
 
 #: How long an answer waits for the user to finish a sentence, in 0.1 s steps.
@@ -172,8 +172,8 @@ class Speaker:
         speaking = asyncio.create_task(self._speak(sentences, rid, clock))
         reply = ""
         try:
-            known = prefetch.context_block(prefetch.AGENDA.text)
-            if not prefetch.AGENDA.fresh:
+            known = prefetch.context_block(prefetch.BRIEFING.text)
+            if not prefetch.BRIEFING.fresh:
                 self.relay.tools.spawn(_refresh())
             prompt = f"{text}\n\n({known})" if known else text
             result = await ask_assistant(

@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 from datetime import UTC, date, datetime
 
-from precursor_jarvis.prefetch import calendar_path, context_block, format_day, format_mails
+from precursor_jarvis.prefetch import context_block
+from precursor_jarvis.preload_sources import calendar_path, format_day, format_mails
 
 
 def _event(subject: str, start: str, end: str, **extra: object) -> dict[str, object]:

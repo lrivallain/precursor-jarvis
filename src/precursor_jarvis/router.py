@@ -174,7 +174,7 @@ async def _open_session(
         servers = await tool_servers(session)
     language = settings.language or auth.language
     # Read the agenda while Voice Live connects; a session never waits long for it.
-    reading = asyncio.create_task(prefetch.AGENDA.load(chat.id))
+    reading = asyncio.create_task(prefetch.BRIEFING.load(chat.id, settings.preloads))
     _background.add(warming := asyncio.create_task(prefetch.warm_tools(skipped_servers(settings))))
     warming.add_done_callback(_background.discard)
     try:
@@ -193,7 +193,7 @@ async def _open_session(
         # Already read (cached) or quick: in the first instructions; else sent later.
         agenda = await asyncio.wait_for(asyncio.shield(reading), timeout=1)
     except TimeoutError:
-        agenda = prefetch.AGENDA.text
+        agenda = prefetch.BRIEFING.text
     text = instructions(
         settings, recent, lines, servers, resumed=resumed, known=prefetch.context_block(agenda)
     )
@@ -276,7 +276,7 @@ async def _keep_briefed(
                 await upstream.send(json.dumps(update))
                 sent = latest
             await asyncio.sleep(prefetch.TTL_SECONDS + 5)  # past the cache, so a real read
-            latest = await prefetch.AGENDA.load()
+            latest = await prefetch.BRIEFING.load()
 
 
 async def _fail(browser: WebSocket, message: str) -> None:

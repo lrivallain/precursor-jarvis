@@ -127,4 +127,16 @@ TOOLS: list[dict[str, Any]] = [
         {"suggestions": {"type": "array", "items": {"type": "string"}, "maxItems": 3}},
         ["suggestions"],
     ),
+    _fn(
+        "manage_preloads",
+        "Change what is read ahead each time a session opens (agenda, mails, Teams, tasks, files, or anything the user names, read with a read-only tool), so it is answered at once. Ask the user to confirm before adding or removing.",
+        {
+            "action": {"type": "string", "enum": ["list", "add", "remove"]},
+            "request": {
+                "type": "string",
+                "description": "What to read or stop reading, in the user's words (empty for list).",
+            },
+        },
+        ["action"],
+    ),
 ]

@@ -82,9 +82,24 @@ on Azure Voice Live.
 The two prototypes need a hook not yet in Precursor (a headless turn's text as
 it streams); without it Jarvis falls back to the realtime engine.
 
-**Read ahead.** When a session opens, Jarvis reads the agenda of today and
-tomorrow and the recent unread mails (WorkIQ, direct reads), and warms the user's tool servers, so the most asked questions
-are answered without a tool.
+**Read ahead.** When a session opens, Jarvis makes the reads chosen in its
+settings and warms the user's tool servers, so the most asked questions are
+answered without a tool. The reads are direct, read-only tool calls (no model
+turn), kept ten minutes:
+
+- built in, through WorkIQ's `fetch` on Microsoft Graph: agenda (today, today
+  and tomorrow, the week), unread mails (latest, important), Teams messages,
+  To Do tasks, recent or shared files;
+- the user's own: a request in words ("the PRs waiting for my review") that the
+  chat model turns once into a read-only call, tried before it is added.
+
+Each read is made at every session, in the morning only, or when a meeting is
+less than an hour away. Their order is their priority: past 2,500 words the
+last ones are cut. The settings page measures each read (words, seconds) and
+suggests reads from requests the user often makes out loud; the voice can add
+or remove one too (`manage_preloads`). Custom reads, suggestions and voice
+changes need a Precursor whose `tool_servers` tells read-only tools and whose
+`plugin_api` has `write_plugin_settings`.
 
 ## Develop
 

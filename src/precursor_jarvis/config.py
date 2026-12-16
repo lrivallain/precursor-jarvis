@@ -27,6 +27,37 @@ REALTIME_MODELS = (
 DEFAULT_VOICE = "fr-FR-Vivienne:DragonHDLatestNeural"
 
 
+PreloadKind = Literal["agenda", "mails", "teams", "tasks", "files", "custom"]
+#: When a read is made: every session, mornings only, or when a meeting is near.
+PreloadWhen = Literal["open", "morning", "meeting"]
+
+
+class Preload(BaseModel):
+    """One read made ahead (see ``preload_sources`` for the built-in kinds)."""
+
+    id: str = Field(min_length=1, max_length=40)
+    kind: PreloadKind
+    enabled: bool = True
+    #: The built-in kind's option (which days, how many); unused by custom reads.
+    scope: str = ""
+    when: PreloadWhen = "open"
+    #: A custom read: what the user asked for, and the read-only call it became.
+    label: str = Field(default="", max_length=200)
+    server: str = ""
+    tool: str = ""
+    arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+def default_preloads() -> list[Preload]:
+    return [
+        Preload(id="agenda", kind="agenda", scope="today_tomorrow"),
+        Preload(id="mails", kind="mails", scope="last10"),
+        Preload(id="teams", kind="teams", scope="recent10", enabled=False),
+        Preload(id="tasks", kind="tasks", scope="open", enabled=False),
+        Preload(id="files", kind="files", scope="recent10", enabled=False),
+    ]
+
+
 class JarvisSettings(BaseModel):
     """What the settings page edits. Unknown or invalid values fall back to defaults."""
 
@@ -51,6 +82,23 @@ class JarvisSettings(BaseModel):
     voice_skip_servers: str = "playwright,playwright-pinned,cmd-runner,drawio,kanban.board"
     #: What the assistant is called (the plugin stays "Jarvis").
     assistant_name: str = Field(default="Jarvis", min_length=1, max_length=40)
+    #: What is read ahead when a session opens, in order of priority.
+    preloads: list[Preload] = Field(default_factory=default_preloads)
+    #: Suggested reads the user turned down, by their request.
+    dismissed_suggestions: list[str] = Field(default_factory=list)
+
+
+def valid_preloads(raw: Any) -> list[Preload] | None:
+    """The stored reads that still make sense (a bad one is dropped, not the lot)."""
+    if not isinstance(raw, list):
+        return None
+    found: list[Preload] = []
+    for item in raw:
+        try:
+            found.append(Preload.model_validate(item))
+        except ValidationError:
+            continue
+    return found
 
 
 def skipped_servers(settings: JarvisSettings) -> frozenset[str]:
@@ -62,7 +110,11 @@ async def load_settings(session: AsyncSession) -> JarvisSettings:
     clean = {
         k: v for k, v in raw.items() if k in JarvisSettings.model_fields and v not in ("", None)
     }
+    preloads = valid_preloads(clean.pop("preloads", None))
     try:
-        return JarvisSettings.model_validate(clean)
+        settings = JarvisSettings.model_validate(clean)
     except ValidationError:
-        return JarvisSettings()
+        settings = JarvisSettings()
+    if preloads is not None:
+        settings.preloads = preloads
+    return settings

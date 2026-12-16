@@ -1,4 +1,5 @@
 import { request } from "@precursor/host";
+import type { Catalogue, Draft, Measure, Preload, Suggestion } from "./preloads";
 import type { VoiceOption } from "./settingsChoices";
 import type { Opened, Role } from "./transcript";
 
@@ -62,4 +63,17 @@ export const jarvisApi = {
   remove: (publicId: string) => request<void>(session(publicId), { method: "DELETE" }),
   conversation: (publicId: string) =>
     request<Opened>(`/api/jarvis/conversations/${encodeURIComponent(publicId)}`),
+};
+
+const json = (body: unknown): RequestInit => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+export const preloadsApi = {
+  catalogue: () => request<Catalogue>("/api/jarvis/preloads/catalogue"),
+  measure: (preloads: Preload[]) => request<Measure>("/api/jarvis/preloads/measure", json({ preloads })),
+  draft: (text: string) => request<Draft>("/api/jarvis/preloads/draft", json({ request: text })),
+  suggestions: () => request<Suggestion[]>("/api/jarvis/preloads/suggestions"),
 };

@@ -22,7 +22,17 @@ from precursor.plugin_api import (
     send_to_conversation,
     start_conversation,
 )
+from precursor_jarvis import prefetch
+from precursor_jarvis.config import Preload, load_settings
 from precursor_jarvis.kinds import DELEGATED as DELEGATED_KIND
+from precursor_jarvis.preload_drafts import (
+    DraftError,
+    draft,
+    label_of,
+    matching,
+    new_preload,
+    save_preloads,
+)
 from precursor_jarvis.reference_tools import open_reference, read_live, show_canvas
 from precursor_jarvis.tool_specs import TOOLS
 from precursor_jarvis.visuals import Tell, draw
@@ -217,6 +227,56 @@ async def _suggest(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
     return ToolResult("Affiché.")
 
 
+async def _change_preloads(action: str, request: str, current: list[Preload]) -> str:
+    """Turn a read on, add or remove one in ``current``; what to tell the user."""
+    hit = matching(current, request)
+    if action == "remove":
+        if hit is None or not hit.enabled:
+            return f"Rien de lu à l'avance ne correspond à « {request} »."
+        if hit.kind == "custom":
+            current.remove(hit)
+        else:
+            hit.enabled = False
+        return f"Je ne lirai plus à l'avance : {label_of(hit)}."
+    if hit is not None:
+        if hit.enabled:
+            return f"C'est déjà lu à l'avance : {label_of(hit)}."
+        hit.enabled = True
+        return f"Je lirai à l'avance : {label_of(hit)}."
+    async with SessionLocal() as session:
+        found = await draft(session, request)
+    if found.error:
+        raise DraftError(f"L'essai de cette lecture a échoué : {found.error}")
+    current.append(new_preload(found))
+    return (
+        f"Je lirai à l'avance : {found.label} ({found.words} mots, lus en {found.seconds:.1f} s)."
+    )
+
+
+async def _preloads(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
+    action = str(args.get("action", "")).strip()
+    request = str(args.get("request", "")).strip()
+    async with SessionLocal() as session:
+        current = list((await load_settings(session)).preloads)
+    if action == "list" or not request:
+        on = [label_of(p) for p in current if p.enabled]
+        return ToolResult("Lu à l'avance : " + (", ".join(on) or "rien") + ".")
+    if action not in ("add", "remove"):
+        return ToolResult("Action inconnue : list, add ou remove.")
+    try:
+        said = await _change_preloads(action, request, current)
+        async with SessionLocal() as session:
+            await save_preloads(session, current)
+    except DraftError as exc:
+        return ToolResult(str(exc))
+    ctx.spawn(_reread(current))
+    return ToolResult(said)
+
+
+async def _reread(preloads: list[Preload]) -> None:
+    await prefetch.BRIEFING.load(preloads=preloads)
+
+
 _HANDLERS = {
     "search_precursor": _search,
     "recent_conversations": _recent,
@@ -229,4 +289,5 @@ _HANDLERS = {
     "continue_conversation": _continue,
     "show_visual": _visual,
     "suggest_followups": _suggest,
+    "manage_preloads": _preloads,
 }

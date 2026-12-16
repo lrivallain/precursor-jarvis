@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { usePluginSettings } from "@precursor/host";
 import { ChatModelField } from "./ChatModelField";
 import { PLUGIN_ID } from "./ids";
+import { DEFAULT_PRELOADS, type Preload } from "./preloads";
+import { PreloadsSection } from "./PreloadsSection";
 import { fittingVoice, voiceLabel, voicesFor } from "./settingsChoices";
 import { useJarvisOptions } from "./useSettingsOptions";
 
@@ -16,6 +18,8 @@ interface JarvisSettings extends Record<string, unknown> {
   engine: Strategy;
   assistant_name: string;
   chat_model: string;
+  preloads: Preload[];
+  dismissed_suggestions: string[];
 }
 
 const DEFAULTS: JarvisSettings = {
@@ -27,6 +31,8 @@ const DEFAULTS: JarvisSettings = {
   engine: "realtime",
   assistant_name: "Jarvis",
   chat_model: "",
+  preloads: DEFAULT_PRELOADS,
+  dismissed_suggestions: [],
 };
 
 const STRATEGIES: Record<Strategy, { label: string; hint: string }> = {
@@ -173,6 +179,12 @@ export function JarvisSettingsPage() {
           onChange={(e) => set({ extra_instructions: e.target.value })}
         />
       </Field>
+      <PreloadsSection
+        preloads={value.preloads}
+        dismissed={value.dismissed_suggestions}
+        onChange={(preloads) => set({ preloads })}
+        onDismiss={(dismissed_suggestions) => set({ dismissed_suggestions })}
+      />
       {error && <p className="text-sm text-red-500">{error}</p>}
       <div>
         <button
