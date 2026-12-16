@@ -148,7 +148,7 @@ async def _open_session(
         servers = await tool_servers(session)
     language = settings.language or auth.language
     # Read the agenda while Voice Live connects; a session never waits long for it.
-    reading = asyncio.create_task(prefetch.AGENDA.load(settings.weather_place))
+    reading = asyncio.create_task(prefetch.AGENDA.load(settings.weather_place, chat.id))
     _background.add(warming := asyncio.create_task(prefetch.warm_tools(skipped_servers(settings))))
     warming.add_done_callback(_background.discard)
     try:
@@ -211,7 +211,7 @@ async def _open_session(
             auth=auth,
             voice=settings.voice,
             language=language,
-            skip=skipped_servers(settings),
+            servers=frozenset(s.name for s in servers if s.name not in skipped_servers(settings)),
         )
     elif engine == "chat":
         relay = ChatVoiceRelay(
@@ -222,7 +222,7 @@ async def _open_session(
             auth=auth,
             voice=settings.voice,
             language=language,
-            skip=skipped_servers(settings),
+            servers=frozenset(s.name for s in servers if s.name not in skipped_servers(settings)),
         )
     else:
         relay = Relay(browser, upstream, chat, config["turn_detection"])

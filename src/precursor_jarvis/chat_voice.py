@@ -6,8 +6,8 @@ chat, with the chat's own model, tools and approvals; its text is read out
 sentence by sentence as the model writes it (``tts``). The rest of the relay
 (echo guard, voice commands, pause) is the realtime engine's.
 
-It reaches into the app for the turn's text as it streams (``turn.TEXT_LISTENER``,
-a local, unmerged hook): a real version needs that in ``plugin_api``.
+The turn is ``plugin_api.ask_assistant`` with ``on_text`` (its text as it
+streams) and ``servers`` (the tool servers a spoken request may use), #645.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import inspect
 import json
 import logging
 import time
@@ -25,8 +26,12 @@ from typing import Any
 
 import httpx
 
-from precursor.backend.services import turn, turn_lifecycle
-from precursor.plugin_api import ConversationRef, SpeechServiceAuth
+from precursor.plugin_api import (
+    ConversationRef,
+    PluginConversationError,
+    SpeechServiceAuth,
+    ask_assistant,
+)
 from precursor_jarvis import prefetch
 from precursor_jarvis.commands import detect
 from precursor_jarvis.kinds import DELEGATED, HEARD
@@ -67,10 +72,14 @@ class _Clock:
         )
 
 
+#: How long a spoken request's turn may take, in seconds.
+ANSWER_TIMEOUT = 150.0
+
+
 def streams_turns() -> bool:
-    """Whether this Precursor lets a caller hear a headless turn's text (the hook
-    the chat and hybrid engines need; local and unmerged for now)."""
-    return hasattr(turn, "TEXT_LISTENER") and hasattr(turn, "SKIP_SERVERS")
+    """Whether this Precursor lets a plugin hear a delegated turn as it streams
+    (``ask_assistant(on_text=)``, #645): the chat and hybrid engines need it."""
+    return "on_text" in inspect.signature(ask_assistant).parameters
 
 
 async def _refresh() -> None:
@@ -96,10 +105,10 @@ class Speaker:
         auth: SpeechServiceAuth,
         voice: str,
         language: str,
-        skip: frozenset[str] = frozenset(),
+        servers: frozenset[str] | None = None,
     ):
         self.relay = relay
-        self.skip = skip
+        self.servers = servers
         self.auth = auth
         self.voice = voice
         self.language = language
@@ -132,10 +141,9 @@ class Speaker:
         task, self._turn = self._turn, None
         if task is None or task.done():
             return
-        task.cancel()
+        task.cancel()  # cancels the chat's turn too (ask_assistant)
         with contextlib.suppress(asyncio.CancelledError, Exception):
             await task
-        await turn_lifecycle.cancel_running_turns("chat", self.relay.chat.id)
         await self.relay.tell({"type": "jarvis.hush"})
 
     async def close(self) -> None:
@@ -162,26 +170,31 @@ class Speaker:
                 sentences.put_nowait(sentence)
 
         speaking = asyncio.create_task(self._speak(sentences, rid, clock))
-        token = turn.TEXT_LISTENER.set(on_text)
-        skipping = turn.SKIP_SERVERS.set(self.skip)
         reply = ""
         try:
             known = prefetch.context_block(prefetch.AGENDA.text)
             if not prefetch.AGENDA.fresh:
                 self.relay.tools.spawn(_refresh())
             prompt = f"{text}\n\n({known})" if known else text
-            result = await turn.run_chat_turn(
-                self.relay.chat.id, text, llm_prompt=prompt + VOICE_HINT, message_kind=kind
+            result = await ask_assistant(
+                self.relay.chat.id,
+                text,
+                kind=kind,
+                model_prompt=prompt + VOICE_HINT,
+                on_text=on_text,
+                servers=self.servers,
+                timeout=ANSWER_TIMEOUT,
             )
             reply = result.reply or ""
             if result.awaiting_approval:
                 sentences.put_nowait("Une action attend ton approbation dans la conversation.")
-        except Exception as exc:  # TurnBusy, TurnStopped, a provider error
+        except (
+            PluginConversationError,
+            Exception,
+        ) as exc:  # busy, stopped, timed out, a provider error
             logger.warning("Jarvis chat voice: the turn failed: %s", exc)
             sentences.put_nowait("Je n'ai pas pu répondre, désolé.")
         finally:
-            turn.TEXT_LISTENER.reset(token)
-            turn.SKIP_SERVERS.reset(skipping)
             for sentence in cut.flush():
                 sentences.put_nowait(sentence)
             sentences.put_nowait(None)
@@ -250,10 +263,10 @@ class ChatVoiceRelay(Relay):
         auth: SpeechServiceAuth,
         voice: str,
         language: str,
-        skip: frozenset[str] = frozenset(),
+        servers: frozenset[str] | None = None,
     ) -> None:
         super().__init__(browser, upstream, chat, turn_detection)
-        self.speaker = Speaker(self, auth, voice, language, skip)
+        self.speaker = Speaker(self, auth, voice, language, servers)
         self._spoken_at: float | None = None
 
     async def run(self) -> None:
@@ -336,10 +349,10 @@ class HybridRelay(Relay):
         auth: SpeechServiceAuth,
         voice: str,
         language: str,
-        skip: frozenset[str] = frozenset(),
+        servers: frozenset[str] | None = None,
     ) -> None:
         super().__init__(browser, upstream, chat, turn_detection)
-        self.speaker = Speaker(self, auth, voice, language, skip)
+        self.speaker = Speaker(self, auth, voice, language, servers)
         self.tools.delegate = self._delegate
 
     async def run(self) -> None:

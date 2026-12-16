@@ -6,7 +6,8 @@ Reading the calendar directly (``workiq.fetch`` on ``/me/calendarView``, ~2 s)
 when a session opens, and keeping it a while, lets both engines answer from it
 at once.
 
-PROTOTYPE: calls the app's MCP client directly (not through ``plugin_api``).
+The reads go through ``plugin_api.call_tool`` (#645): read-only, within the
+session chat's approval rules.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from typing import Any
 
 import httpx
 
+from precursor.plugin_api import SessionLocal, call_tool
 from precursor_jarvis import weather
 
 logger = logging.getLogger(__name__)
@@ -131,15 +133,18 @@ class Agenda:
     read_at: float = 0.0
     #: The place whose weather is read too (empty: none).
     place: str = ""
+    #: The session chat whose approval rules the reads follow (the last one given).
+    chat_id: int | None = None
     _days: tuple[date, ...] = field(default_factory=tuple)
 
     @property
     def fresh(self) -> bool:
         return bool(self.text) and time.monotonic() - self.read_at < TTL_SECONDS
 
-    async def load(self, place: str | None = None) -> str:
+    async def load(self, place: str | None = None, chat_id: int | None = None) -> str:
         """Today's and tomorrow's agenda, the recent unread mails and the weather of
-        ``place`` (the last one given when None), read at once."""
+        ``place`` (the last one given when None), read at once for ``chat_id``."""
+        self.chat_id = chat_id if chat_id is not None else self.chat_id
         if place is not None and place.strip() != self.place:
             self.place, self.read_at = place.strip(), 0.0
         if self.fresh:
@@ -148,8 +153,8 @@ class Agenda:
         days = (today, today + timedelta(days=1))
         started = time.perf_counter()
         read = await asyncio.gather(
-            *(_fetch(calendar_path(day)) for day in days),
-            _fetch(MAIL_PATH),
+            *(_fetch(self.chat_id, calendar_path(day)) for day in days),
+            _fetch(self.chat_id, MAIL_PATH),
             _weather(self.place),
             return_exceptions=True,
         )
@@ -179,15 +184,13 @@ async def _weather(place: str) -> str:
         return await weather.read(client, place)
 
 
-async def _fetch(path: str) -> Any:
-    # deferred: the MCP client pulls in most of the app
-    from precursor.backend.services.mcp.client import get_mcp_client_manager
-    from precursor.backend.services.turn_engine import format_tool_result
-
-    manager = get_mcp_client_manager()
-    async with manager.acquired([SERVER], advertise_cached=True) as active:
-        result = await active.call_tool(SERVER, "fetch", {"entityUrls": [path]})
-    return format_tool_result(result)
+async def _fetch(chat_id: int | None, path: str) -> Any:
+    if chat_id is None:
+        raise ValueError("no session chat to read for")
+    async with SessionLocal() as session:
+        return await call_tool(
+            session, chat_id, SERVER, "fetch", {"entityUrls": [path]}, timeout=10
+        )
 
 
 #: Shared by every session of this process.
