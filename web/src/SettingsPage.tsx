@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { usePluginSettings } from "@precursor/host";
 import { ChatModelField } from "./ChatModelField";
 import { Dropdown } from "./Dropdown";
 import { PLUGIN_ID } from "./ids";
+import { jarvis } from "./jarvisStore";
 import { DEFAULT_PRELOADS, type Preload } from "./preloads";
 import { PreloadsSection } from "./PreloadsSection";
 import { fittingVoice, voiceLabel, voicesFor } from "./settingsChoices";
@@ -66,6 +67,17 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 export function JarvisSettingsPage() {
   const { value, setValue, save, saving, error, dirty } = usePluginSettings<JarvisSettings>(PLUGIN_ID, DEFAULTS);
   const options = useJarvisOptions().data;
+  // A save just landed (this page's button, or the panel's own Save on a host
+  // with #667): re-read the status so a new name reaches the section, the
+  // message kinds and the composer button without a reload.
+  const edited = useRef(false);
+  useEffect(() => {
+    if (dirty) edited.current = true;
+    else if (edited.current && !saving) {
+      edited.current = false;
+      void jarvis.refreshStatus();
+    }
+  }, [dirty, saving]);
   if (!value) return <p className="text-sm text-muted">Chargement…</p>;
 
   const allVoices = options?.voices ?? [];

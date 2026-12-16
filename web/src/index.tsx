@@ -12,7 +12,7 @@ import { JarvisSidebar } from "./JarvisSidebar";
 import { JarvisStrip, sendToJarvis } from "./JarvisStrip";
 import { jarvis } from "./jarvisStore";
 import { DELEGATED, HEARD, VOICE } from "./kinds";
-import { assistantName } from "./names";
+import { DEFAULT_NAME, assistantName, sectionLabels } from "./names";
 import { JarvisSettingsPage } from "./SettingsPage";
 import { MiniOrb } from "./MiniOrb";
 import { PLUGIN_ID } from "./ids";
@@ -22,11 +22,8 @@ installStyles();
 
 registerSection({
   id: PLUGIN_ID,
-  label: "Jarvis",
+  ...sectionLabels(DEFAULT_NAME),
   icon: JarvisIcon,
-  description: "Talk it through out loud; Jarvis searches your work and starts topics, chats or agents.",
-  openLabel: "Talk to Jarvis",
-  keywords: "jarvis voice assistant speech talk vocal",
   colors: {
     icon: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
     activeCard: "border-violet-500/60 bg-violet-500/10",
@@ -44,7 +41,7 @@ registerSection({
 
 registerSettingsPage({
   id: PLUGIN_ID,
-  label: "Jarvis",
+  label: DEFAULT_NAME,
   icon: JarvisIcon,
   Component: JarvisSettingsPage,
 });
@@ -83,13 +80,25 @@ function registerKinds(name: string): void {
     replyBadge: JarvisAvatar,
   });
 }
+/**
+ * The section and settings page under the assistant's name (#666): the rail,
+ * home card, palette, tab and Settings follow in every tab. An older host has
+ * no update calls and keeps "Jarvis".
+ */
+function nameSection(name: string): void {
+  host.updateSection?.(PLUGIN_ID, sectionLabels(name));
+  host.updateSettingsPage?.(PLUGIN_ID, { label: name });
+}
 let named = "";
-const nameKinds = () => {
+const applyName = () => {
   const name = assistantName(jarvis.getSnapshot().status);
-  if (name !== named) registerKinds((named = name));
+  if (name === named) return;
+  named = name;
+  registerKinds(name);
+  nameSection(name);
 };
-nameKinds();
-jarvis.subscribe(nameKinds);
+applyName();
+jarvis.subscribe(applyName);
 // "Discuter avec Jarvis" in every topic's and chat's composer (#656): a voice
 // session in that conversation, with its content (#657). Registered again when
 // the session or the name changes, so its label and visibility follow.

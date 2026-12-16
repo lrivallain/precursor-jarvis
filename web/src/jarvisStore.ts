@@ -102,6 +102,12 @@ export class JarvisStore {
     void this.refresh();
   }
 
+  /** Re-read the status alone, e.g. after the settings changed the assistant's name. */
+  async refreshStatus(): Promise<void> {
+    const status = await jarvisApi.status().catch(() => null);
+    if (status) this.set({ status });
+  }
+
   async refresh(): Promise<void> {
     try {
       const [status, sessions] = await Promise.all([jarvisApi.status(), jarvisApi.sessions()]);

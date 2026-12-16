@@ -69,6 +69,13 @@ declare module "@precursor/host" {
 
   export function registerSettingsPage(page: SettingsPagePlugin): void;
 
+  /** #666: the section fields a plugin may change after registering it. */
+  export type SectionLabels = Pick<SectionPlugin, "label" | "description" | "openLabel" | "keywords" | "newLabel">;
+  /** Newer than HOST_API_VERSION 2: may be missing. Fields left out keep their value. */
+  export const updateSection: ((id: string, patch: Partial<SectionLabels>) => void) | undefined;
+  /** Newer than HOST_API_VERSION 2: may be missing. */
+  export const updateSettingsPage: ((id: string, patch: { label?: string }) => void) | undefined;
+
   export interface PluginSettingsState<T> {
     value: T | null;
     setValue: (next: T) => void;
