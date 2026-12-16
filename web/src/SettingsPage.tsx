@@ -19,6 +19,8 @@ interface JarvisSettings extends Record<string, unknown> {
   extra_instructions: string;
   engine: Strategy;
   assistant_name: string;
+  /** A wake word's model key, empty when off; it names the assistant. */
+  wake_word: string;
   chat_model: string;
   preloads: Preload[];
   dismissed_suggestions: string[];
@@ -32,6 +34,7 @@ const DEFAULTS: JarvisSettings = {
   extra_instructions: "",
   engine: "realtime",
   assistant_name: "Jarvis",
+  wake_word: "",
   chat_model: "",
   preloads: DEFAULT_PRELOADS,
   dismissed_suggestions: [],
@@ -98,14 +101,38 @@ export function JarvisSettingsPage() {
     setValue(next);
   };
 
+  const wakeWords = options?.wake_words ?? [];
+  const wake = wakeWords.find((w) => w.value === value.wake_word);
+
   return (
     <div className="flex max-w-xl flex-col gap-5">
-      <Field label="Nom de l'assistant" hint="Le nom auquel l'assistant répond.">
+      <Field
+        label="Nom de l'assistant"
+        hint={wake ? "Fixé par le mot d'activation." : "Le nom auquel l'assistant répond."}
+      >
         <input
-          className={input}
+          className={`${input} disabled:opacity-60`}
           aria-label="Nom de l'assistant"
-          value={value.assistant_name}
+          disabled={Boolean(wake)}
+          value={wake ? wake.name : value.assistant_name}
           onChange={(e) => set({ assistant_name: e.target.value })}
+        />
+      </Field>
+      <Field
+        label="Mot d'activation"
+        hint="Dit hors session (ou en pause), il démarre une session (ou la reprend). Il est écouté dans la page seulement : rien ne part avant lui. Seuls quelques mots ont un modèle (openWakeWord, en anglais) et le mot choisi donne son nom à l'assistant. Environ 16 Mo téléchargés au premier usage."
+      >
+        <Dropdown
+          ariaLabel="Mot d'activation"
+          value={value.wake_word}
+          onChange={(wake_word) => {
+            const picked = wakeWords.find((w) => w.value === wake_word);
+            set(picked ? { wake_word, assistant_name: picked.name } : { wake_word: "" });
+          }}
+          options={[
+            { value: "", label: "Désactivé" },
+            ...wakeWords.map((w) => ({ value: w.value, label: `« ${w.phrase} »` })),
+          ]}
         />
       </Field>
       <Field label="Stratégie de réponse" hint={STRATEGIES[value.engine]?.hint}>

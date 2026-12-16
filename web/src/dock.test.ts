@@ -22,4 +22,13 @@ describe("dockStatus", () => {
     expect(dockStatus({ ...base, phase: "idle", past: true }).title).toBe("Session terminée");
     expect(dockStatus({ ...base, phase: "idle" }).hint).toContain("Jarvis");
   });
+
+  it("says the wake word when it is listened for, and why not when it isn't", () => {
+    const wake = (state: string) => ({ phrase: "Hey Jarvis", state });
+    expect(dockStatus({ ...base, phase: "idle", wake: wake("listening") }).hint).toBe("Dites « Hey Jarvis », ou touchez l'orbe.");
+    expect(dockStatus({ ...base, phase: "paused", wake: wake("listening") }).hint).toContain("pour reprendre");
+    expect(dockStatus({ ...base, phase: "idle", wake: wake("blocked") }).hint).toContain("Cliquez dans la page");
+    expect(dockStatus({ ...base, phase: "idle", wake: wake("loading") }).hint).toContain("Touchez l'orbe");
+    expect(dockStatus({ ...base, phase: "paused", wake: { phrase: "", state: "off" } }).hint).toContain("micro est coupé");
+  });
 });

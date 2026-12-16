@@ -11,6 +11,7 @@ import { stripEntries } from "./strip";
 import { TOOL_LABEL } from "./toolLabels";
 import type { ApprovalRequest } from "./transcript";
 import { useJarvis } from "./useJarvis";
+import { useWakeState } from "./useWakeWord";
 
 const KIND_ICON = { topic: Hash, chat: MessageSquare, agent: Bot } as const;
 
@@ -132,7 +133,16 @@ export function VoiceDock({ past }: { past: boolean }) {
   const tool = transcript.tool ? TOOL_LABEL[transcript.tool] : null;
   const holding = mode === "push_to_talk" && phase !== "idle" && phase !== "connecting" && phase !== "paused";
   const resume = phase === "idle" && past ? viewing : null;
-  const { title, hint } = dockStatus({ phase, mode, talking, tool: tool?.running ?? null, name, past });
+  const wake = useWakeState();
+  const { title, hint } = dockStatus({
+    phase,
+    mode,
+    talking,
+    tool: tool?.running ?? null,
+    name,
+    past,
+    wake: { phrase: status?.wake_phrase ?? "", state: wake.state },
+  });
   const live = phase !== "idle";
   const now = live ? stripEntries(transcript.entries) : [];
   // Not the conversation the session is held in: the user is there already.

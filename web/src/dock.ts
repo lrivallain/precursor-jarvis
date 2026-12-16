@@ -18,16 +18,31 @@ export interface DockState {
   name: string;
   /** A past session is on screen, not a live one. */
   past: boolean;
+  /** The wake word, when it is set: what is said, and what its listener is doing. */
+  wake?: { phrase: string; state: string };
 }
 
-export function dockStatus({ phase, mode, talking, tool, name, past }: DockState): DockStatus {
+/** What the wake word adds when nothing is live, or the session is paused. */
+function wakeHint(wake: DockState["wake"]): string | null {
+  if (!wake?.phrase) return null;
+  if (wake.state === "listening") return `Dites « ${wake.phrase} »`;
+  if (wake.state === "blocked") return `Cliquez dans la page pour que « ${wake.phrase} » soit entendu`;
+  if (wake.state === "error") return `« ${wake.phrase} » indisponible (voir la console)`;
+  return null;
+}
+
+export function dockStatus({ phase, mode, talking, tool, name, past, wake }: DockState): DockStatus {
+  const woken = wakeHint(wake);
   if (phase === "idle") {
-    return past
-      ? { title: "Session terminée", hint: "Reprenez-la pour continuer la conversation." }
-      : { title: "Prêt", hint: `Touchez l'orbe pour parler à ${name}.` };
+    if (past) return { title: "Session terminée", hint: "Reprenez-la pour continuer la conversation." };
+    return { title: "Prêt", hint: woken ? `${woken}, ou touchez l'orbe.` : `Touchez l'orbe pour parler à ${name}.` };
   }
   if (phase === "connecting") return { title: "Connexion…", hint: "" };
-  if (phase === "paused") return { title: "En pause", hint: "Le micro est coupé. Pour reprendre : l'orbe, Espace ou le bouton." };
+  if (phase === "paused") {
+    return woken
+      ? { title: "En pause", hint: `${woken} pour reprendre ; seul ce mot est écouté, dans la page.` }
+      : { title: "En pause", hint: "Le micro est coupé. Pour reprendre : l'orbe, Espace ou le bouton." };
+  }
   if (phase === "speaking") {
     return {
       title: `${name} parle`,

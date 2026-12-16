@@ -27,6 +27,10 @@ class JarvisStatus(BaseModel):
     assistant_name: str = "Jarvis"
     #: How the page's microphone listens (``config.JarvisSettings.listen_mode``).
     listen_mode: Literal["headset", "speakers", "push_to_talk"] = "speakers"
+    #: The wake word's model key, empty when off (``config.JarvisSettings.wake_word``).
+    wake_word: str = ""
+    #: What the user says to wake the assistant ("Hey Jarvis"), empty when off.
+    wake_phrase: str = ""
 
 
 class Choice(BaseModel):
@@ -42,6 +46,12 @@ class VoiceOut(BaseModel):
     hd: bool
 
 
+class WakeWordOut(BaseModel):
+    value: str
+    phrase: str
+    name: str
+
+
 class JarvisOptions(BaseModel):
     """What the settings page offers in its lists."""
 
@@ -54,6 +64,9 @@ class JarvisOptions(BaseModel):
     speech_language: str = ""
     #: Why the Azure voices couldn't be read, in words for the user.
     problem: str | None = None
+    #: The wake words: value is the setting, label what is said, name what the
+    #: assistant is then called.
+    wake_words: list[WakeWordOut] = []
 
 
 class ListenModeIn(BaseModel):

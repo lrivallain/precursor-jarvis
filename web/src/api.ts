@@ -13,6 +13,17 @@ export interface JarvisStatus {
   assistant_name?: string;
   /** How the microphone listens (absent on an older plugin backend: speakers). */
   listen_mode?: ListenMode;
+  /** The wake word's model key ("hey_jarvis"), empty or absent when off. */
+  wake_word?: string;
+  /** What the user says to wake the assistant ("Hey Jarvis"). */
+  wake_phrase?: string;
+}
+
+/** A wake word with a pretrained model: it names the assistant. */
+export interface WakeWordOption {
+  value: string;
+  phrase: string;
+  name: string;
 }
 
 export interface Choice {
@@ -30,6 +41,8 @@ export interface JarvisOptions {
   /** The Speech settings' language, used when Jarvis's own is empty. */
   speech_language: string;
   problem: string | null;
+  /** Absent on an older plugin backend. */
+  wake_words?: WakeWordOption[];
 }
 
 /** A voice session: the chat it is kept in, and when it was used. */

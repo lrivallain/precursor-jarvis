@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from precursor import plugin_api
 from precursor.plugin_api import read_plugin_settings
+from precursor_jarvis.wakeword import WAKE_WORDS
 
 #: The entry point's name, so also the section id (the `/jarvis` route), the
 #: settings page id and the settings namespace. Must match `web/src/index.tsx`.
@@ -29,6 +30,7 @@ DEFAULT_VOICE = "fr-FR-Vivienne:DragonHDLatestNeural"
 
 
 ListenMode = Literal["headset", "speakers", "push_to_talk"]
+WakeWordKey = Literal["", "hey_jarvis", "alexa", "hey_mycroft", "hey_rhasspy"]
 PreloadKind = Literal["agenda", "mails", "teams", "tasks", "files", "custom"]
 #: When a read is made: every session, mornings only, or when a meeting is near.
 PreloadWhen = Literal["open", "morning", "meeting"]
@@ -89,10 +91,21 @@ class JarvisSettings(BaseModel):
     voice_skip_servers: str = "playwright,playwright-pinned,cmd-runner,drawio,kanban.board"
     #: What the assistant is called (the plugin stays "Jarvis").
     assistant_name: str = Field(default="Jarvis", min_length=1, max_length=40)
+    #: Say this word to start a session (or resume a paused one) without a click,
+    #: heard in the page only (``wakeword``). A pretrained model exists for a few
+    #: words only, and the word names the assistant: it overrides
+    #: ``assistant_name``. Empty: off.
+    wake_word: WakeWordKey = ""
     #: What is read ahead when a session opens, in order of priority.
     preloads: list[Preload] = Field(default_factory=default_preloads)
     #: Suggested reads the user turned down, by their request.
     dismissed_suggestions: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _named_by_wake_word(self) -> JarvisSettings:
+        if self.wake_word:
+            self.assistant_name = WAKE_WORDS[self.wake_word].name
+        return self
 
 
 def valid_preloads(raw: Any) -> list[Preload] | None:

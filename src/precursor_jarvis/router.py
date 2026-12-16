@@ -48,8 +48,10 @@ from precursor_jarvis.schemas import (
     SessionOut,
     SessionRename,
     VoiceOut,
+    WakeWordOut,
 )
 from precursor_jarvis.session import instructions, session_config
+from precursor_jarvis.wakeword import WAKE_WORDS
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +92,8 @@ async def jarvis_status(session: AsyncSession = Depends(get_session)) -> JarvisS
         voice=settings.voice,
         assistant_name=settings.assistant_name,
         listen_mode=settings.listen_mode,
+        wake_word=settings.wake_word,
+        wake_phrase=WAKE_WORDS[settings.wake_word].phrase if settings.wake_word else "",
     )
 
 
@@ -113,6 +117,9 @@ async def jarvis_options(session: AsyncSession = Depends(get_session)) -> Jarvis
         native_voices=list(voices.NATIVE_VOICES),
         speech_language=language,
         problem=problem,
+        wake_words=[
+            WakeWordOut(value=k, phrase=w.phrase, name=w.name) for k, w in WAKE_WORDS.items()
+        ],
     )
 
 

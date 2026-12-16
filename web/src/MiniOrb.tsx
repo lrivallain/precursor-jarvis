@@ -7,6 +7,7 @@ import { PLUGIN_ID } from "./ids";
 import { TOOL_LABEL } from "./toolLabels";
 import { assistantName } from "./names";
 import { useJarvis } from "./useJarvis";
+import { useWakeWord } from "./useWakeWord";
 
 const SIZE = 56;
 
@@ -23,6 +24,8 @@ export function MiniOrb({ host }: { host: OverlayHost }) {
     jarvis.setOverlayHost(host);
     return () => jarvis.setOverlayHost(null);
   }, [host]);
+  // Mounted once per window, whatever is on screen: the wake word is heard everywhere.
+  useWakeWord();
   const { pos, moved, handlers } = useDragPosition("precursor.jarvis.miniOrb", SIZE, (vp) => ({
     x: vp.width - SIZE - 96,
     y: vp.height - SIZE - 22,
