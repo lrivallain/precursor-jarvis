@@ -4,8 +4,11 @@ Jarvis, a spoken assistant for [Precursor](https://github.com/lrivallain/precurs
 on Azure Voice Live.
 
 - **Talk, don't type.** Click the orb and speak; Jarvis answers aloud with an
-  Azure HD voice. Turn detection, noise suppression and echo cancellation run
-  in Voice Live, so Jarvis doesn't hear itself, and you can cut it off.
+  Azure HD voice. Turn detection and noise suppression run in Voice Live.
+  On speakers, the microphone is shut while Jarvis is heard (and a moment
+  after), so it never answers its own voice: tap the orb to cut it off. With a
+  headset, turn on "Interrompre l'assistant à la voix" and your voice cuts it
+  off; the page then keeps out an echo predicted from what is being played.
 - **Sessions.** Each conversation is a session, kept as a regular chat and
   listed in the sidebar (current, past), named from what was said; resume one
   and Jarvis picks up where you left off. A new session is reminded of the
@@ -59,6 +62,7 @@ on Azure Voice Live.
 | Language | the Speech dictation language, picked from the languages the Speech resource's voices speak |
 | Voice | `fr-FR-Vivienne:DragonHDLatestNeural`, picked among the language's voices (and the realtime model's own voices with the realtime strategy) |
 | End-of-turn silence | 500 ms |
+| Cut the assistant off by voice | off (half-duplex, for speakers); on with a headset |
 | Extra instructions | empty |
 | Assistant name | `Jarvis` (what it is called and says it is; the plugin stays "Jarvis") |
 | Response strategy | realtime; see [Engines](#engines) |

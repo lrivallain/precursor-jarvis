@@ -135,6 +135,8 @@ export class JarvisStore {
       transcriptOf: null,
       ...(resuming ? {} : { viewing: null, earlier: [] }),
     });
+    // Read now: the barge-in setting may have changed since the page loaded.
+    const status = await jarvisApi.status().catch(() => this.state.status);
     const voice = new VoiceSession(
       {
         onEvent: (ev) => this.onEvent(voice, ev),
@@ -156,6 +158,7 @@ export class JarvisStore {
         },
       },
       resuming,
+      status?.barge_in ?? false,
     );
     this.voice = voice;
     try {

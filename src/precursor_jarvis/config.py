@@ -67,6 +67,10 @@ class JarvisSettings(BaseModel):
     language: str = ""
     #: Silence that ends the user's turn. Lower answers faster, higher cuts less.
     silence_ms: int = Field(default=500, ge=200, le=2000)
+    #: The user's voice may cut the assistant off (a headset). Off, the
+    #: microphone is shut while the assistant is heard: on speakers, no echo
+    #: filter keeps its own voice out reliably.
+    barge_in: bool = False
     #: Appended to Jarvis's own instructions.
     extra_instructions: str = ""
     #: Who answers: Voice Live's realtime model (fast, delegates to Precursor for

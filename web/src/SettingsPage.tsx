@@ -19,6 +19,7 @@ interface JarvisSettings extends Record<string, unknown> {
   engine: Strategy;
   assistant_name: string;
   chat_model: string;
+  barge_in: boolean;
   preloads: Preload[];
   dismissed_suggestions: string[];
 }
@@ -32,6 +33,7 @@ const DEFAULTS: JarvisSettings = {
   engine: "realtime",
   assistant_name: "Jarvis",
   chat_model: "",
+  barge_in: false,
   preloads: DEFAULT_PRELOADS,
   dismissed_suggestions: [],
 };
@@ -143,6 +145,20 @@ export function JarvisSettingsPage() {
           ]}
         />
       </Field>
+      <label className="flex items-start gap-2">
+        <input
+          type="checkbox"
+          className="mt-1"
+          checked={value.barge_in}
+          onChange={(e) => set({ barge_in: e.target.checked })}
+        />
+        <span className="flex flex-col gap-0.5">
+          <span className="text-sm font-medium text-text">Interrompre l'assistant à la voix</span>
+          <span className="text-xs text-muted">
+            Avec un casque. Sur haut-parleurs, laissez décoché : le micro se coupe quand l'assistant parle, touchez l'orbe pour l'interrompre.
+          </span>
+        </span>
+      </label>
       <Field label="Silence de fin de phrase (ms)" hint="Le silence qui marque la fin de votre phrase.">
         <input
           className={input}

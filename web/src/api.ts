@@ -10,6 +10,8 @@ export interface JarvisStatus {
   voice: string;
   /** What the assistant is called (a setting; the plugin stays "Jarvis"). */
   assistant_name?: string;
+  /** The user's voice may cut the assistant off (a headset); else half-duplex. */
+  barge_in?: boolean;
 }
 
 export interface Choice {

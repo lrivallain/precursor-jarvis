@@ -7,7 +7,7 @@
  * starts talking (barge-in; the service truncates its own side).
  */
 
-import { BargeGate } from "./bargeGate";
+import { BargeGate, GATE_DEFAULTS } from "./bargeGate";
 import { echoCancelledOutput, type Output } from "./loopback";
 import { CAPTURE_WORKLET, SAMPLE_RATE, fromBase64, pcm16ToFloat, toBase64 } from "./pcm";
 
@@ -46,13 +46,19 @@ export class VoiceSession {
   private playing = false;
   private playHead = 0;
   private sources = new Set<AudioBufferSourceNode>();
-  private gate = new BargeGate();
+  private gate: BargeGate;
 
-  /** `resuming`: the public id of a past session to continue, else a new one starts. */
+  /**
+   * `resuming`: the public id of a past session to continue, else a new one starts.
+   * `bargeIn`: let the user's voice cut Jarvis off (a headset); else half-duplex.
+   */
   constructor(
     private readonly handlers: VoiceSessionHandlers,
     private readonly resuming: string | null = null,
-  ) {}
+    bargeIn = false,
+  ) {
+    this.gate = new BargeGate({ ...GATE_DEFAULTS, bargeIn });
+  }
 
   async start(): Promise<void> {
     const ctx = new AudioContext({ sampleRate: SAMPLE_RATE });
@@ -82,8 +88,10 @@ export class VoiceSession {
     };
     this.node.port.onmessage = (e: MessageEvent<ArrayBuffer>) => {
       if (ws.readyState !== WebSocket.OPEN) return;
-      // While Jarvis is heard, only the user's voice over it gets through (see bargeGate).
-      for (const frame of this.gate.push(new Int16Array(e.data), this.playing, performance.now())) {
+      // While Jarvis is heard (and its tail), the gate decides what gets through.
+      const latencyMs = ((ctx.outputLatency || 0) + (ctx.baseLatency || 0)) * 1000;
+      const played = this.rawRms(this.outLevel);
+      for (const frame of this.gate.push(new Int16Array(e.data), this.playing, performance.now(), played, latencyMs)) {
         ws.send(JSON.stringify({ type: "input_audio_buffer.append", audio: toBase64(frame.buffer as ArrayBuffer) }));
       }
     };
@@ -128,11 +136,15 @@ export class VoiceSession {
   }
 
   private rms(node: AnalyserNode | null): number {
+    return Math.min(1, this.rawRms(node) * 4);
+  }
+
+  private rawRms(node: AnalyserNode | null): number {
     if (!node) return 0;
     node.getFloatTimeDomainData(this.samples);
     let sum = 0;
     for (const v of this.samples) sum += v * v;
-    return Math.min(1, Math.sqrt(sum / this.samples.length) * 4);
+    return Math.sqrt(sum / this.samples.length);
   }
 
   /** Say `text` for the user (a picked suggestion, a canvas's question). */
