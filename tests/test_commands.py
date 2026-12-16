@@ -48,6 +48,8 @@ def test_requests_are_not_commands(said: str) -> None:
         ("Bon, fin de la discussion", "end_session"),
         ("Termine la conversation, merci.", "end_session"),
         ("On s'arrête là.", "end_session"),
+        ("Arrêter la session.", "end_session"),
+        ("Keops, arrête la session", "end_session"),
     ],
 )
 def test_ending_a_session_has_several_phrasings(said: str, command: str) -> None:

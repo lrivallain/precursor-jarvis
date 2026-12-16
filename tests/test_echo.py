@@ -117,3 +117,17 @@ def test_a_repeat_a_few_seconds_after_jarvis_stops_is_its_tail() -> None:
     now[0] += 3
     guard.speech_started("u1")
     assert guard.is_echo("u1", "Oui, à 9h30.")
+
+
+def test_a_command_close_to_what_jarvis_said_is_the_user() -> None:
+    guard = EchoGuard(Clock())
+    guard.heard("Tu veux mettre fin à la session ?")
+    guard.speech_started("u1", responding=True)
+    assert not guard.is_echo("u1", "Fin de la session.", command=True)
+
+
+def test_a_command_jarvis_said_word_for_word_is_its_echo() -> None:
+    guard = EchoGuard(Clock())
+    guard.heard("Pour terminer, dis fin de la session.")
+    guard.speech_started("u1", responding=True)
+    assert guard.is_echo("u1", "Fin de la session.", command=True)

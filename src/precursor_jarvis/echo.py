@@ -124,7 +124,10 @@ class EchoGuard:
         if over and not command and is_fragment(turn):
             self.last_reason = "fragment over Jarvis"
             return True
-        echo = repeats(turn, self._spoken)
+        # A command is an echo only if Jarvis said those very words: a close
+        # match ("fin de la session" after "mettre fin à la session ?") is the
+        # user answering, and dropping it leaves them unable to stop or leave.
+        echo = f" {turn} " in f" {self._spoken} " if command else repeats(turn, self._spoken)
         self.last_reason = f"suspect ({'over' if over else 'tail'}), repeats={echo}"
         return echo
 
