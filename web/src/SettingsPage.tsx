@@ -65,7 +65,10 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 }
 
 export function JarvisSettingsPage() {
-  const { value, setValue, save, saving, error, dirty } = usePluginSettings<JarvisSettings>(PLUGIN_ID, DEFAULTS);
+  const { value, setValue, save, saving, error, dirty, sharedSave } = usePluginSettings<JarvisSettings>(
+    PLUGIN_ID,
+    DEFAULTS,
+  );
   const options = useJarvisOptions().data;
   // A save just landed (this page's button, or the panel's own Save on a host
   // with #667): re-read the status so a new name reaches the section, the
@@ -181,17 +184,20 @@ export function JarvisSettingsPage() {
         onChange={(preloads) => set({ preloads })}
         onDismiss={(dismissed_suggestions) => set({ dismissed_suggestions })}
       />
-      {error && <p className="text-sm text-red-500">{error}</p>}
-      <div>
-        <button
-          type="button"
-          disabled={!dirty || saving}
-          onClick={() => void save()}
-          className="rounded-md border border-violet-500/40 bg-violet-500/15 px-4 py-2 text-sm text-text disabled:opacity-50"
-        >
-          {saving ? "Enregistrement…" : "Enregistrer"}
-        </button>
-      </div>
+      {/* The Settings panel's Save saves this page on a host with #667, and shows its errors. */}
+      {!sharedSave && error && <p className="text-sm text-red-500">{error}</p>}
+      {!sharedSave && (
+        <div>
+          <button
+            type="button"
+            disabled={!dirty || saving}
+            onClick={() => void save()}
+            className="rounded-md border border-violet-500/40 bg-violet-500/15 px-4 py-2 text-sm text-text disabled:opacity-50"
+          >
+            {saving ? "Enregistrement…" : "Enregistrer"}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

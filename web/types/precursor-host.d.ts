@@ -83,6 +83,8 @@ declare module "@precursor/host" {
     saving: boolean;
     error: string | null;
     dirty: boolean;
+    /** #667, newer than HOST_API_VERSION 2: true when the Settings panel's Save saves this page. */
+    sharedSave?: boolean;
   }
 
   export function usePluginSettings<T extends Record<string, unknown>>(
