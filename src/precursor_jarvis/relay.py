@@ -21,9 +21,8 @@ from precursor.plugin_api import (
     ConversationRef,
     PluginConversationError,
     SessionLocal,
-    append_chat_message,
 )
-from precursor_jarvis import approvals, followups
+from precursor_jarvis import approvals, compat, followups
 from precursor_jarvis.commands import Command, detect
 from precursor_jarvis.config import API_VERSION, PLUGIN_ID
 from precursor_jarvis.echo import EchoGuard
@@ -113,6 +112,8 @@ class Relay:
         self.last_heard = ""
         #: The user's lines stored so far (the session is named after NAME_AFTER).
         self._said = 0
+        #: The model of the session's delegated turns (one turn at a time, #657).
+        self.model: dict[str, object] | None = None
 
     async def run(self) -> None:
         tasks = [asyncio.create_task(self._down()), asyncio.create_task(self._up())]
@@ -149,7 +150,7 @@ class Relay:
 
     async def show_approvals(self) -> list[Any]:
         """The requests waiting in the session chat, shown in the page's voice dock."""
-        items = await approvals.waiting(self.chat.id)
+        items = await approvals.waiting(self.chat)
         await self._tell({"type": approvals.APPROVALS, "items": approvals.for_page(items)})
         return items
 
@@ -175,7 +176,9 @@ class Relay:
         if refused:
             return refused, False
         try:
-            answer = await plugin_api.resume_assistant(PLUGIN_ID, self.chat.id, timeout=150)
+            answer = await plugin_api.resume_assistant(
+                PLUGIN_ID, compat.target(self.chat), timeout=150, **compat.model_kw(self.model)
+            )
         except PluginConversationError as exc:
             return f"La suite se poursuit dans la conversation ({exc}).", False
         if answer.awaiting_approval:
@@ -187,7 +190,7 @@ class Relay:
         if not approvals.supported():
             return "Cette version de Precursor ne permet pas de répondre d'ici : il faut valider dans la conversation."
         try:
-            await approvals.decide_all(self.chat.id, approve, note)
+            await approvals.decide_all(self.chat, approve, note)
         except Exception as exc:  # already decided, the chat gone
             return f"La réponse n'a pas pu être enregistrée : {exc}"
         await self._tell({"type": approvals.APPROVALS, "items": []})
@@ -462,8 +465,8 @@ class Relay:
         if not text.strip():
             return
         async with SessionLocal() as session:
-            await append_chat_message(
-                session, self.chat.id, role, text, kind=VOICE if role == "assistant" else HEARD
+            await compat.store_line(
+                session, self.chat, role, text, kind=VOICE if role == "assistant" else HEARD
             )
         if role == "user":
             self._said += 1

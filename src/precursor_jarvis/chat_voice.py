@@ -33,7 +33,7 @@ from precursor.plugin_api import (
     SpeechServiceAuth,
     ask_assistant,
 )
-from precursor_jarvis import approvals, prefetch
+from precursor_jarvis import approvals, compat, prefetch
 from precursor_jarvis.commands import detect
 from precursor_jarvis.config import PLUGIN_ID
 from precursor_jarvis.kinds import DELEGATED, HEARD
@@ -200,15 +200,17 @@ class Speaker:
                 if resume:
                     result = await plugin_api.resume_assistant(
                         PLUGIN_ID,
-                        self.relay.chat.id,
+                        compat.target(self.relay.chat),
+                        **compat.model_kw(self.relay.model),
                         on_text=on_text,
                         timeout=ANSWER_TIMEOUT,
                         servers=self.servers,
                     )
                 else:
                     result = await ask_assistant(
-                        self.relay.chat.id,
+                        compat.target(self.relay.chat),
                         text,
+                        **compat.model_kw(self.relay.model),
                         kind=kind,
                         model_prompt=prompt + VOICE_HINT,
                         on_text=on_text,

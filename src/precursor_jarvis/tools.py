@@ -22,7 +22,7 @@ from precursor.plugin_api import (
     send_to_conversation,
     start_conversation,
 )
-from precursor_jarvis import prefetch
+from precursor_jarvis import compat, prefetch
 from precursor_jarvis.config import Preload, load_settings
 from precursor_jarvis.kinds import DELEGATED as DELEGATED_KIND
 from precursor_jarvis.preload_drafts import (
@@ -67,6 +67,8 @@ class ToolContext:
     #: Answer the approvals waiting, then resume the turn (the relay's): what to
     #: tell the model, and whether the work answers aloud on its own.
     approve: Callable[[bool, str | None], Coroutine[Any, Any, tuple[str, bool]]] | None = None
+    #: The model of delegated turns, for one turn at a time (#657).
+    model: dict[str, object] | None = None
     #: A delegation stopped on an approval: what the model should say and do.
     approvals: Callable[[], Coroutine[Any, Any, str]] | None = None
 
@@ -125,7 +127,9 @@ async def _search(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
 
 async def _recent(_args: dict[str, Any], ctx: ToolContext) -> ToolResult:
     async with SessionLocal() as session:
-        refs = await recent_conversations(session, limit=10, exclude_chat_id=ctx.chat.id)
+        refs = await recent_conversations(
+            session, limit=10, exclude_chat_id=compat.chat_id_of(ctx.chat)
+        )
     if not refs:
         return ToolResult("Aucune conversation récente.")
     return ToolResult("\n".join(_line(ref) for ref in refs))
@@ -201,7 +205,11 @@ async def _ask(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
         return ToolResult(ANSWERED_ALOUD, quiet=True)
     try:
         answer = await ask_assistant(
-            ctx.chat.id, request + _FOR_VOICE, timeout=_ASK_TIMEOUT, kind=DELEGATED_KIND
+            compat.target(ctx.chat),
+            request + _FOR_VOICE,
+            timeout=_ASK_TIMEOUT,
+            kind=DELEGATED_KIND,
+            **compat.model_kw(ctx.model),
         )
     except PluginConversationError as exc:
         return ToolResult(f"Precursor n'a pas pu répondre : {exc}")

@@ -69,8 +69,8 @@ def _relay() -> tuple[relay_module.Relay, list[dict[str, Any]], _Up]:
 async def test_a_yes_is_recorded_then_the_turn_resumes(monkeypatch: pytest.MonkeyPatch) -> None:
     decided: list[tuple[int, bool, str | None]] = []
 
-    async def decide_all(chat_id: int, approve: bool, note: str | None = None) -> int:
-        decided.append((chat_id, approve, note))
+    async def decide_all(conversation: Any, approve: bool, note: str | None = None) -> int:
+        decided.append((conversation.id, approve, note))
         return 0
 
     async def resume(owner: str, chat_id: int, **_kw: Any) -> Any:

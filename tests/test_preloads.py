@@ -258,10 +258,16 @@ async def test_a_delegation_cut_off_still_closes_its_card(monkeypatch: pytest.Mo
         await asyncio.Event().wait()
 
     monkeypatch.setattr(chat_voice, "ask_assistant", never)
-    relay = NS(tell=tell, chat=NS(id=1), tools=NS(spawn=lambda c: c.close()), user_speaking=False)
+    relay = NS(
+        tell=tell,
+        chat=NS(id=1, kind="chat", public_id="p"),
+        model=None,
+        tools=NS(spawn=lambda c: c.close()),
+        user_speaking=False,
+    )
     speaker = chat_voice.Speaker(relay, NS(host="h", headers={}), "v", "fr-FR")  # type: ignore[arg-type]
     await speaker.answer("la météo", chat_voice._Clock(), call_id="c1")
-    await started.wait()
+    await asyncio.wait_for(started.wait(), 5)
     await speaker.interrupt()
     done = [e for e in told if e.get("type") == "jarvis.tool"]
     assert done == [

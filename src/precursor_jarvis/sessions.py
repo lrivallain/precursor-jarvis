@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import dataclass
 from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from precursor import plugin_api
 from precursor.plugin_api import (
     ChatLine,
     ConversationRef,
@@ -22,11 +24,13 @@ from precursor.plugin_api import (
     SessionLocal,
     create_chat,
     discard_chat,
+    find_conversation,
     generate_text,
     owned_chats,
     recent_chat_messages,
     rename_chat,
 )
+from precursor_jarvis import compat
 from precursor_jarvis.config import PLUGIN_ID
 from precursor_jarvis.session import CHAT_PROMPT
 
@@ -65,11 +69,23 @@ async def owned(session: AsyncSession, public_id: str) -> ConversationRef | None
 async def open_session(
     session: AsyncSession, resume: str | None, name: str = "Jarvis"
 ) -> tuple[ConversationRef, bool]:
-    """The chat to talk in: ``resume`` when it is one of Jarvis's, else a new one."""
+    """The conversation to talk in: ``resume`` (one of Jarvis's chats, or, since
+    #657, any topic or chat: "Discuter avec Jarvis"), else a new chat."""
     if resume and (chat := await owned(session, resume)) is not None:
         return chat, True
+    if resume and compat.ANY_CONVERSATION:
+        ref = await find_conversation(session, resume)
+        if ref is not None and ref.kind in ("topic", "chat"):
+            return ref, True
     prompt = CHAT_PROMPT.replace("Jarvis", name)
     return await create_chat(session, PLUGIN_ID, title=default_title(), system_prompt=prompt), False
+
+
+async def lines(session: AsyncSession, conversation: ConversationRef, limit: int) -> list[ChatLine]:
+    """A topic's or chat's last lines (a chat's only, on an older Precursor)."""
+    if compat.ANY_CONVERSATION:
+        return await plugin_api.recent_messages(session, conversation, limit=limit)
+    return await recent_chat_messages(session, conversation.id, limit=limit)
 
 
 async def previous_lines(
@@ -77,11 +93,34 @@ async def previous_lines(
 ) -> list[ChatLine]:
     """What the model is reminded of: this session when resumed, else the last one."""
     if resumed:
-        return await recent_chat_messages(session, chat.id, limit=limit)
+        return await lines(session, chat, limit)
     for item in await owned_chats(session, PLUGIN_ID, limit=2):
         if item.chat.public_id != chat.public_id:
             return await recent_chat_messages(session, item.chat.id, limit=limit)
     return []
+
+
+@dataclass(frozen=True)
+class Listed:
+    """A conversation in Jarvis's list: one of its chats, or any where it spoke."""
+
+    conversation: ConversationRef
+    created_at: datetime
+    updated_at: datetime
+
+
+async def listed(session: AsyncSession, limit: int = 50) -> list[Listed]:
+    """Jarvis's chats and (since #657) every topic or chat where it spoke, newest first."""
+    found = {
+        item.chat.public_id: Listed(item.chat, item.created_at, item.updated_at)
+        for item in await owned_chats(session, PLUGIN_ID, limit=limit)
+    }
+    if compat.ANY_CONVERSATION:
+        for item in await plugin_api.plugin_conversations(session, f"{PLUGIN_ID}.", limit):
+            ref = item.conversation
+            if ref.public_id not in found:
+                found[ref.public_id] = Listed(ref, item.last_activity, item.last_activity)
+    return sorted(found.values(), key=lambda i: i.updated_at, reverse=True)[:limit]
 
 
 def title_prompt(lines: list[ChatLine]) -> str | None:
@@ -108,7 +147,10 @@ def model_selection(spec: str) -> dict[str, object] | None:
 
 
 async def use_model(session: AsyncSession, chat: ConversationRef, spec: str) -> None:
-    """Set the session chat's model (PROTOTYPE: writes the chat row directly)."""
+    """On an older Precursor only: since #657 the model goes with each turn instead,
+    and a topic's or chat's own model is never changed."""
+    if compat.ANY_CONVERSATION or chat.kind != "chat":
+        return
     selection = model_selection(spec)
     if selection is None:
         return

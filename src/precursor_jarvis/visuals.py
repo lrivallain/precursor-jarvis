@@ -16,11 +16,11 @@ from typing import Any
 from precursor.plugin_api import (
     ConversationRef,
     SessionLocal,
-    append_chat_message,
     canvas_guide,
     generate_text,
     write_html_canvas,
 )
+from precursor_jarvis import compat
 from precursor_jarvis.kinds import VOICE
 
 logger = logging.getLogger(__name__)
@@ -69,8 +69,8 @@ async def draw(chat: ConversationRef, visual_id: str, title: str, brief: str, te
             if "<" not in html:
                 raise ValueError("the model returned no HTML")
             canvas = await write_html_canvas(session, chat.public_id, title, html)
-            await append_chat_message(
-                session, chat.id, "assistant", f"{title}\n\n{canvas.embed}", kind=VOICE
+            await compat.store_line(
+                session, chat, "assistant", f"{title}\n\n{canvas.embed}", kind=VOICE
             )
     except Exception as exc:
         logger.warning("Jarvis visual %r failed: %s", title, exc)

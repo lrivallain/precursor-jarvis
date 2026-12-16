@@ -15,6 +15,7 @@ from typing import Any
 
 from precursor import plugin_api
 from precursor.plugin_api import SessionLocal
+from precursor_jarvis import compat
 from precursor_jarvis.config import PLUGIN_ID
 
 logger = logging.getLogger(__name__)
@@ -31,13 +32,15 @@ def supported() -> bool:
     return hasattr(plugin_api, "pending_approvals")
 
 
-async def waiting(chat_id: int) -> list[Any]:
+async def waiting(conversation: Any) -> list[Any]:
     """The session chat's calls waiting for the user ([] on an older Precursor)."""
     if not supported():
         return []
     try:
         async with SessionLocal() as session:
-            return list(await plugin_api.pending_approvals(session, PLUGIN_ID, chat_id))
+            return list(
+                await plugin_api.pending_approvals(session, PLUGIN_ID, compat.target(conversation))
+            )
     except Exception as exc:  # the chat gone, a database hiccup: nothing to read out
         logger.info("Jarvis approvals: not read (%s)", exc)
         return []
@@ -91,12 +94,13 @@ def for_page(items: list[Any]) -> list[dict[str, Any]]:
     ]
 
 
-async def decide_all(chat_id: int, approve: bool, note: str | None = None) -> int:
+async def decide_all(conversation: Any, approve: bool, note: str | None = None) -> int:
     """Answer every waiting call the same way; how many still wait (should be 0)."""
     left = 0
     async with SessionLocal() as session:
-        for item in await plugin_api.pending_approvals(session, PLUGIN_ID, chat_id):
+        where = compat.target(conversation)
+        for item in await plugin_api.pending_approvals(session, PLUGIN_ID, where):
             left = await plugin_api.decide_approval(
-                session, PLUGIN_ID, chat_id, item.id, approve=approve, feedback=note or None
+                session, PLUGIN_ID, where, item.id, approve=approve, feedback=note or None
             )
     return left

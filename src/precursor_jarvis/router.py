@@ -22,13 +22,12 @@ from precursor.plugin_api import (
     archive_chat,
     find_conversation,
     get_session,
-    recent_chat_messages,
     recent_conversations,
     rename_chat,
     resolve_speech_service_auth,
     tool_servers,
 )
-from precursor_jarvis import prefetch, sessions, voices
+from precursor_jarvis import compat, prefetch, sessions, voices
 from precursor_jarvis.chat_voice import ChatVoiceRelay, HybridRelay, streams_turns
 from precursor_jarvis.config import (
     PLUGIN_ID,
@@ -131,8 +130,14 @@ async def list_sessions(
     limit: int = 50, session: AsyncSession = Depends(get_session)
 ) -> list[SessionOut]:
     """Jarvis's voice sessions, most recent first."""
+    found = await sessions.listed(session, max(1, min(limit, 200)))
     return [
-        _session_out(item) for item in await sessions.sessions(session, max(1, min(limit, 200)))
+        SessionOut(
+            chat=ConversationOut(**asdict(item.conversation)),
+            created_at=item.created_at,
+            updated_at=item.updated_at,
+        )
+        for item in found
     ]
 
 
@@ -169,8 +174,10 @@ async def conversation(
 async def history(
     public_id: str, limit: int = 60, session: AsyncSession = Depends(get_session)
 ) -> list[HistoryLine]:
-    chat = await _owned_or_404(session, public_id)
-    lines = await recent_chat_messages(session, chat.id, limit=max(1, min(limit, 200)))
+    chat = await sessions.owned(session, public_id) or await find_conversation(session, public_id)
+    if chat is None or chat.kind not in ("topic", "chat"):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Session not found")
+    lines = await sessions.lines(session, chat, max(1, min(limit, 200)))
     return [HistoryLine(role=line.role, content=line.content) for line in lines]
 
 
@@ -187,12 +194,16 @@ async def _open_session(
             return None
         chat, resumed = await sessions.open_session(session, resume, settings.assistant_name)
         await sessions.use_model(session, chat, settings.chat_model)
-        recent = await recent_conversations(session, limit=8, exclude_chat_id=chat.id)
+        recent = await recent_conversations(
+            session, limit=8, exclude_chat_id=compat.chat_id_of(chat)
+        )
         lines = await sessions.previous_lines(session, chat, resumed, _HISTORY_IN_PROMPT)
         servers = await tool_servers(session)
     language = settings.language or auth.language
     # Read the agenda while Voice Live connects; a session never waits long for it.
-    reading = asyncio.create_task(prefetch.BRIEFING.load(chat.id, settings.preloads))
+    reading = asyncio.create_task(
+        prefetch.BRIEFING.load(compat.chat_id_of(chat), settings.preloads)
+    )
     _background.add(warming := asyncio.create_task(prefetch.warm_tools(skipped_servers(settings))))
     warming.add_done_callback(_background.discard)
     try:
@@ -270,6 +281,9 @@ async def _open_session(
         )
     else:
         relay = Relay(browser, upstream, chat, config["turn_detection"])
+    # The session's delegated turns run on the voice model, one turn at a time:
+    # a topic's or chat's own model is never changed (#657).
+    relay.model = relay.tools.model = sessions.model_selection(settings.chat_model)
     return upstream, chat, relay
 
 

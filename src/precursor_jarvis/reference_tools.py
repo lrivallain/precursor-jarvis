@@ -14,12 +14,12 @@ from precursor.plugin_api import (
     CanvasEntry,
     ConversationRef,
     SessionLocal,
-    append_chat_message,
     find_canvases,
     find_reference,
     get_canvas,
     read_live_session,
 )
+from precursor_jarvis import compat
 from precursor_jarvis.kinds import VOICE
 
 if TYPE_CHECKING:
@@ -59,8 +59,8 @@ async def show_canvas(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
         return _result("Aucun canvas trouvé pour cette demande.")
     where = f" (de « {entry.conversation.title} »)" if entry.conversation else ""
     async with SessionLocal() as session:
-        await append_chat_message(
-            session, ctx.chat.id, "assistant", f"{entry.title}{where}\n\n{entry.embed}", kind=VOICE
+        await compat.store_line(
+            session, ctx.chat, "assistant", f"{entry.title}{where}\n\n{entry.embed}", kind=VOICE
         )
     await ctx.tell(
         {
@@ -109,8 +109,8 @@ async def open_reference(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
         ref = await find_reference(session, value) if value else None
         if ref is None:
             return _result("Introuvable : donne son lien ou son id (search_precursor les donne).")
-        await append_chat_message(
-            session, ctx.chat.id, "assistant", f"[{ref.title}]({ref.url})", kind=VOICE
+        await compat.store_line(
+            session, ctx.chat, "assistant", f"[{ref.title}]({ref.url})", kind=VOICE
         )
     opened = (
         ConversationRef(ref.kind, ref.id, ref.public_id, ref.title, ref.url)  # type: ignore[arg-type]
