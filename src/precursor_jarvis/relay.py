@@ -86,6 +86,8 @@ class Relay:
         # Paused: Jarvis hears but neither answers nor keeps what it hears,
         # until "reprends" (or the page) wakes it.
         self.paused = False
+        #: The assistant's name: said around a command ("Keops, stop"), it is ignored.
+        self.name = ""
         self.upstream = upstream
         self.chat = chat
         self.tools = ToolContext(chat=chat, tell=self._tell)
@@ -297,9 +299,13 @@ class Relay:
         elif self.paused:
             await self._drop_turn(item_id, "paused")
 
+    def command_in(self, transcript: str) -> Command | None:
+        """The spoken command `transcript` is, with the assistant's name around it ignored."""
+        return detect(transcript, self.name)
+
     async def _transcribed(self, item_id: str, transcript: str) -> None:
         self._awaiting.discard(item_id)
-        command = detect(transcript)
+        command = self.command_in(transcript)
         echo = self.echo.is_echo(item_id, transcript, command=command is not None)
         logger.info("Jarvis heard %r: %s", transcript[:80], self.echo.last_reason)
         if echo:

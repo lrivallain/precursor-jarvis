@@ -34,7 +34,6 @@ from precursor.plugin_api import (
     ask_assistant,
 )
 from precursor_jarvis import approvals, compat, prefetch
-from precursor_jarvis.commands import detect
 from precursor_jarvis.config import PLUGIN_ID
 from precursor_jarvis.kinds import DELEGATED, HEARD
 from precursor_jarvis.relay import LISTENING, PLAYBACK, SAY, Browser, Relay, Upstream
@@ -352,7 +351,7 @@ class ChatVoiceRelay(Relay):
 
     async def _transcribed(self, item_id: str, transcript: str) -> None:
         self._awaiting.discard(item_id)
-        command = detect(transcript)
+        command = self.command_in(transcript)
         if self.echo.is_echo(item_id, transcript, command=command is not None):
             await self._drop_turn(item_id, "echo")
         elif command is not None:
@@ -456,5 +455,7 @@ class HybridRelay(Relay):
     async def _transcribed(self, item_id: str, transcript: str) -> None:
         await super()._transcribed(item_id, transcript)
         # The user spoke over a delegation being read (not its echo): stop it.
-        if (self.speaker.busy and item_id not in self._echoes) or detect(transcript) == "stop":
+        if (self.speaker.busy and item_id not in self._echoes) or self.command_in(
+            transcript
+        ) == "stop":
             await self.speaker.interrupt()

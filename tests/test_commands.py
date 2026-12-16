@@ -39,3 +39,34 @@ def test_short_commands_are_recognised(said: str, command: str) -> None:
 )
 def test_requests_are_not_commands(said: str) -> None:
     assert detect(said) is None
+
+
+@pytest.mark.parametrize(
+    ("said", "command"),
+    [
+        ("Fin de la session.", "end_session"),
+        ("Bon, fin de la discussion", "end_session"),
+        ("Termine la conversation, merci.", "end_session"),
+        ("On s'arrête là.", "end_session"),
+    ],
+)
+def test_ending_a_session_has_several_phrasings(said: str, command: str) -> None:
+    assert detect(said) == command
+
+
+@pytest.mark.parametrize(
+    ("said", "command"),
+    [
+        ("Keops, stop.", "stop"),
+        ("Kéops pause", "pause"),
+        ("OK Keops, reprends.", "resume"),
+        ("Merci Keops, au revoir !", "end_session"),
+    ],
+)
+def test_the_assistants_own_name_is_ignored_around_a_command(said: str, command: str) -> None:
+    assert detect(said, "Keops") == command
+
+
+def test_another_name_still_makes_a_request() -> None:
+    assert detect("Keops, stop.") is None
+    assert detect("Keops", "Keops") is None

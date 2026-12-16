@@ -61,7 +61,19 @@ _PHRASES: dict[Command, tuple[str, ...]] = {
     ),
     "end_session": (
         "fin de session",
+        "fin de la session",
+        "fin de discussion",
+        "fin de la discussion",
+        "fin de conversation",
+        "fin de la conversation",
         "termine la session",
+        "termine la discussion",
+        "termine la conversation",
+        "ferme la session",
+        "on s arrete la",
+        "on arrete la",
+        "c est fini",
+        "a demain",
         "au revoir",
         "bonne nuit",
         "a plus tard",
@@ -82,9 +94,14 @@ _LOOKUP = {phrase: command for command, phrases in _PHRASES.items() for phrase i
 _LONG = sorted((p.split() for p in _LOOKUP if " " in p), key=len, reverse=True)
 
 
-def detect(transcript: str) -> Command | None:
-    """The command `transcript` is, if it is nothing but one."""
-    core = [w for w in normalize(transcript).split() if w not in _FILLER]
+def detect(transcript: str, name: str = "") -> Command | None:
+    """The command `transcript` is, if it is nothing but one.
+
+    `name` is the assistant's name: like "Jarvis", it may be said around a
+    command ("Keops, stop") without changing it.
+    """
+    filler = _FILLER | frozenset(normalize(name).split())
+    core = [w for w in normalize(transcript).split() if w not in filler]
     if not core or len(core) > _MAX_WORDS:
         return None
     if (exact := _LOOKUP.get(" ".join(core))) is not None:

@@ -283,6 +283,7 @@ async def _open_session(
     # The session's delegated turns run on the voice model, one turn at a time:
     # a topic's or chat's own model is never changed (#657).
     relay.model = relay.tools.model = sessions.model_selection(settings.chat_model)
+    relay.name = settings.assistant_name
     return upstream, chat, relay
 
 
