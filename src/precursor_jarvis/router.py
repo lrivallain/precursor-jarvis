@@ -294,6 +294,8 @@ async def _keep_briefed(
                 await upstream.send(json.dumps(update))
                 sent = latest
             await asyncio.sleep(prefetch.TTL_SECONDS + 5)  # past the cache, so a real read
+            if upstream.close_code is not None:
+                break  # the session ended while waiting: no read for nobody
             latest = await prefetch.BRIEFING.load()
 
 
