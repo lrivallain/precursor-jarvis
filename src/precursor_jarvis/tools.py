@@ -22,6 +22,7 @@ from precursor.plugin_api import (
     send_to_conversation,
     start_conversation,
 )
+from precursor_jarvis.kinds import DELEGATED as DELEGATED_KIND
 from precursor_jarvis.reference_tools import open_reference, read_live, show_canvas
 from precursor_jarvis.tool_specs import TOOLS
 from precursor_jarvis.visuals import Tell, draw
@@ -184,7 +185,9 @@ async def _ask(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
         ctx.spawn(ctx.delegate(request, ctx.call_id))
         return ToolResult(ANSWERED_ALOUD, quiet=True)
     try:
-        answer = await ask_assistant(ctx.chat.id, request + _FOR_VOICE, timeout=_ASK_TIMEOUT)
+        answer = await ask_assistant(
+            ctx.chat.id, request + _FOR_VOICE, timeout=_ASK_TIMEOUT, kind=DELEGATED_KIND
+        )
     except PluginConversationError as exc:
         return ToolResult(f"Precursor n'a pas pu répondre : {exc}")
     if answer.awaiting_approval:
