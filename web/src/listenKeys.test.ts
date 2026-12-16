@@ -18,4 +18,10 @@ describe("spaceAction", () => {
     expect(spaceAction("push_to_talk", "idle", false)).toBeNull();
     expect(spaceAction("speakers", "connecting", false)).toBeNull();
   });
+
+  it("resumes a paused session in every mode, since the microphone is off", () => {
+    expect(spaceAction("speakers", "paused", false)).toBe("resume");
+    expect(spaceAction("push_to_talk", "paused", false)).toBe("resume");
+    expect(spaceAction("headset", "paused", true)).toBeNull();
+  });
 });

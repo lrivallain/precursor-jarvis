@@ -43,6 +43,9 @@ export class VoiceSession {
   private ws: WebSocket | null = null;
   private ctx: AudioContext | null = null;
   private mic: MediaStream | null = null;
+  private source: MediaStreamAudioSourceNode | null = null;
+  /** Paused: the microphone is released (the browser shows it off), nothing is sent. */
+  private muted = false;
   private node: AudioWorkletNode | null = null;
   private output: Output | null = null;
   private outBus: GainNode | null = null;
@@ -87,14 +90,9 @@ export class VoiceSession {
     const worklet = URL.createObjectURL(new Blob([CAPTURE_WORKLET], { type: "text/javascript" }));
     await ctx.audioWorklet.addModule(worklet);
     URL.revokeObjectURL(worklet);
-    this.mic = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true },
-    });
     this.node = new AudioWorkletNode(ctx, "jarvis-pcm");
-    const mic = ctx.createMediaStreamSource(this.mic);
-    mic.connect(this.node);
     this.micLevel = analyser(ctx);
-    mic.connect(this.micLevel);
+    await this.openMic();
     this.output = await echoCancelledOutput(ctx);
     this.outBus = ctx.createGain();
     this.outLevel = analyser(ctx);
@@ -108,7 +106,7 @@ export class VoiceSession {
       if (this.ws === ws) this.stop();
     };
     this.node.port.onmessage = (e: MessageEvent<ArrayBuffer>) => {
-      if (ws.readyState !== WebSocket.OPEN) return;
+      if (ws.readyState !== WebSocket.OPEN || this.muted) return;
       // While Jarvis is heard (and its tail), the gate decides what gets through.
       const latencyMs = ((ctx.outputLatency || 0) + (ctx.baseLatency || 0)) * 1000;
       const played = this.rawRms(this.outLevel);
@@ -136,10 +134,9 @@ export class VoiceSession {
     this.outBus = null;
     this.micLevel = null;
     this.outLevel = null;
-    this.mic?.getTracks().forEach((t) => t.stop());
+    this.closeMic();
     void this.ctx?.close();
     this.node = null;
-    this.mic = null;
     this.ctx = null;
     this.handlers.onClosed();
   }
@@ -155,6 +152,42 @@ export class VoiceSession {
   /** How loud the microphone and Jarvis are right now, 0 to 1 (for the orb). */
   levels(): { mic: number; out: number } {
     return { mic: this.rms(this.micLevel), out: this.rms(this.outLevel) };
+  }
+
+  /**
+   * Pause really turns the microphone off (the browser's indicator too), and
+   * resuming turns it back on: so resuming takes the orb, a button or Space,
+   * not the voice.
+   */
+  async setMuted(muted: boolean): Promise<void> {
+    if (muted === this.muted) return;
+    this.muted = muted;
+    if (muted) this.closeMic();
+    else if (this.ctx) await this.openMic();
+  }
+
+  private async openMic(): Promise<void> {
+    const ctx = this.ctx;
+    if (!ctx || !this.node) return;
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true },
+    });
+    // Paused or stopped while the browser was asking: let it go again.
+    if (this.muted || this.ctx !== ctx) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    this.mic = stream;
+    this.source = ctx.createMediaStreamSource(stream);
+    this.source.connect(this.node);
+    if (this.micLevel) this.source.connect(this.micLevel);
+  }
+
+  private closeMic(): void {
+    this.source?.disconnect();
+    this.source = null;
+    this.mic?.getTracks().forEach((t) => t.stop());
+    this.mic = null;
   }
 
   /** Stop Jarvis's audio without asking the service to cancel (it already did). */

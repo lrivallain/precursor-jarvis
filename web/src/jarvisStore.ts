@@ -286,6 +286,7 @@ export class JarvisStore {
       e.preventDefault();
       if (e.repeat) return;
       if (action === "talk") this.talk(true);
+      else if (action === "resume") this.setListening(true);
       else this.interrupt();
     };
     const up = (e: KeyboardEvent) => {
@@ -368,7 +369,11 @@ export class JarvisStore {
     if (ev.type === "jarvis.echo" && ev.cancelled) voice.hush();
     // The chat engine stopped reading out (the user spoke, or said "stop").
     if (ev.type === "jarvis.hush") voice.hush();
-    if (ev.type === "jarvis.paused" && ev.paused) voice.hush();
+    if (ev.type === "jarvis.paused") {
+      if (ev.paused) voice.hush();
+      // Paused, the microphone is really off; resuming turns it back on.
+      voice.setMuted(Boolean(ev.paused)).catch((e: unknown) => console.warn("Jarvis: microphone", e));
+    }
     if (ev.type === "jarvis.command") this.onCommand(voice, String(ev.name));
     // A few turns in, the session got a name from what was said.
     if (ev.type === "jarvis.named") void this.reloadSessions();

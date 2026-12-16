@@ -83,8 +83,8 @@ class Relay:
     ) -> None:
         self.browser = browser
         self.turn_detection = turn_detection
-        # Paused: Jarvis hears but neither answers nor keeps what it hears,
-        # until "reprends" (or the page) wakes it.
+        # Paused: Jarvis neither answers nor keeps anything it may still hear,
+        # until the page wakes it: it turns the microphone off meanwhile.
         self.paused = False
         #: The assistant's name: said around a command ("Keops, stop"), it is ignored.
         self.name = ""

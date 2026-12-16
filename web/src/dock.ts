@@ -27,7 +27,7 @@ export function dockStatus({ phase, mode, talking, tool, name, past }: DockState
       : { title: "Prêt", hint: `Touchez l'orbe pour parler à ${name}.` };
   }
   if (phase === "connecting") return { title: "Connexion…", hint: "" };
-  if (phase === "paused") return { title: "En pause", hint: "Le micro est coupé. Reprenez l'écoute quand vous voulez." };
+  if (phase === "paused") return { title: "En pause", hint: "Le micro est coupé. Pour reprendre : l'orbe, Espace ou le bouton." };
   if (phase === "speaking") {
     return {
       title: `${name} parle`,
