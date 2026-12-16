@@ -1,4 +1,5 @@
 import { request } from "@precursor/host";
+import type { VoiceOption } from "./settingsChoices";
 import type { Opened, Role } from "./transcript";
 
 export interface JarvisStatus {
@@ -8,6 +9,23 @@ export interface JarvisStatus {
   voice: string;
   /** What the assistant is called (a setting; the plugin stays "Jarvis"). */
   assistant_name?: string;
+}
+
+export interface Choice {
+  value: string;
+  label: string;
+}
+
+/** What the settings page offers in its lists. */
+export interface JarvisOptions {
+  realtime_models: Choice[];
+  languages: Choice[];
+  voices: VoiceOption[];
+  /** The realtime models' own voices, in every language (realtime strategy only). */
+  native_voices: string[];
+  /** The Speech settings' language, used when Jarvis's own is empty. */
+  speech_language: string;
+  problem: string | null;
 }
 
 /** A voice session: the chat it is kept in, and when it was used. */
@@ -26,6 +44,7 @@ const session = (publicId: string) => `/api/jarvis/sessions/${encodeURIComponent
 
 export const jarvisApi = {
   status: () => request<JarvisStatus>("/api/jarvis/status"),
+  options: () => request<JarvisOptions>("/api/jarvis/options"),
   sessions: async (): Promise<JarvisSession[]> =>
     (await request<SessionOut[]>("/api/jarvis/sessions")).map((s) => ({
       ...s.chat,

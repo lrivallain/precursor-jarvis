@@ -55,15 +55,14 @@ on Azure Voice Live.
 
 | Field | Default |
 | --- | --- |
-| Model | `gpt-realtime` (also `gpt-realtime-mini`, `microsoft-realtime-flash-1`, `azure-realtime`, …) |
-| Voice | `fr-FR-Vivienne:DragonHDLatestNeural` |
-| Language | the Speech dictation language |
+| Realtime model | `gpt-realtime`, picked from a list |
+| Language | the Speech dictation language, picked from the languages the Speech resource's voices speak |
+| Voice | `fr-FR-Vivienne:DragonHDLatestNeural`, picked among the language's voices (and the realtime model's own voices with the realtime strategy) |
 | End-of-turn silence | 500 ms |
 | Extra instructions | empty |
 | Assistant name | `Jarvis` (what it is called and says it is; the plugin stays "Jarvis") |
-| Who answers | realtime; see [Engines](#engines) |
-| Chat model | empty (the app's); `provider/model/effort`, e.g. `github_copilot/gpt-5-mini/low` |
-| Weather place | empty (no weather read ahead) |
+| Response strategy | realtime; see [Engines](#engines) |
+| Chat model | the app's default; or a provider, model and reasoning effort picked from the app's lists |
 | Tool servers left out of voice turns | `playwright,playwright-pinned,cmd-runner,drawio,kanban.board` |
 
 ## Engines
@@ -84,8 +83,7 @@ The two prototypes need a hook not yet in Precursor (a headless turn's text as
 it streams); without it Jarvis falls back to the realtime engine.
 
 **Read ahead.** When a session opens, Jarvis reads the agenda of today and
-tomorrow and the recent unread mails (WorkIQ, direct reads), and the weather of
-the set place, and warms the user's tool servers, so the most asked questions
+tomorrow and the recent unread mails (WorkIQ, direct reads), and warms the user's tool servers, so the most asked questions
 are answered without a tool.
 
 ## Develop

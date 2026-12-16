@@ -27,6 +27,33 @@ class JarvisStatus(BaseModel):
     assistant_name: str = "Jarvis"
 
 
+class Choice(BaseModel):
+    value: str
+    label: str
+
+
+class VoiceOut(BaseModel):
+    name: str
+    label: str
+    locale: str
+    gender: str
+    hd: bool
+
+
+class JarvisOptions(BaseModel):
+    """What the settings page offers in its lists."""
+
+    realtime_models: list[Choice]
+    languages: list[Choice]
+    voices: list[VoiceOut]
+    #: The realtime models' own voices, in every language (realtime engine only).
+    native_voices: list[str]
+    #: The Speech settings' language, used when Jarvis's own is empty.
+    speech_language: str = ""
+    #: Why the Azure voices couldn't be read, in words for the user.
+    problem: str | None = None
+
+
 class HistoryLine(BaseModel):
     role: Literal["user", "assistant"]
     content: str

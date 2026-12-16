@@ -20,10 +20,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-import httpx
-
 from precursor.plugin_api import SessionLocal, call_tool
-from precursor_jarvis import weather
 
 logger = logging.getLogger(__name__)
 
@@ -131,8 +128,6 @@ class Agenda:
 
     text: str = ""
     read_at: float = 0.0
-    #: The place whose weather is read too (empty: none).
-    place: str = ""
     #: The session chat whose approval rules the reads follow (the last one given).
     chat_id: int | None = None
     _days: tuple[date, ...] = field(default_factory=tuple)
@@ -141,12 +136,10 @@ class Agenda:
     def fresh(self) -> bool:
         return bool(self.text) and time.monotonic() - self.read_at < TTL_SECONDS
 
-    async def load(self, place: str | None = None, chat_id: int | None = None) -> str:
-        """Today's and tomorrow's agenda, the recent unread mails and the weather of
-        ``place`` (the last one given when None), read at once for ``chat_id``."""
+    async def load(self, chat_id: int | None = None) -> str:
+        """Today's and tomorrow's agenda and the recent unread mails, read at once for
+        ``chat_id``."""
         self.chat_id = chat_id if chat_id is not None else self.chat_id
-        if place is not None and place.strip() != self.place:
-            self.place, self.read_at = place.strip(), 0.0
         if self.fresh:
             return self.text
         today = date.today()
@@ -155,7 +148,6 @@ class Agenda:
         read = await asyncio.gather(
             *(_fetch(self.chat_id, calendar_path(day)) for day in days),
             _fetch(self.chat_id, MAIL_PATH),
-            _weather(self.place),
             return_exceptions=True,
         )
         sections = [
@@ -165,8 +157,6 @@ class Agenda:
         ]
         if not isinstance(read[2], BaseException):
             sections.append(format_mails(read[2]))
-        if isinstance(read[3], str) and read[3]:
-            sections.append(read[3])
         failed = [str(r) for r in read if isinstance(r, BaseException)]
         if failed:  # a server down, a sign-in needed: less read ahead, no harm
             logger.info("Jarvis prefetch: some reads failed (%s)", "; ".join(failed)[:300])
@@ -175,13 +165,6 @@ class Agenda:
         self.text, self.read_at, self._days = "\n".join(sections), time.monotonic(), days
         logger.info("Jarvis prefetch: briefing read in %.2fs", time.perf_counter() - started)
         return self.text
-
-
-async def _weather(place: str) -> str:
-    if not place:
-        return ""
-    async with httpx.AsyncClient(timeout=8) as client:
-        return await weather.read(client, place)
 
 
 async def _fetch(chat_id: int | None, path: str) -> Any:

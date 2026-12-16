@@ -28,16 +28,19 @@ from precursor.plugin_api import (
     resolve_speech_service_auth,
     tool_servers,
 )
-from precursor_jarvis import prefetch, sessions
+from precursor_jarvis import prefetch, sessions, voices
 from precursor_jarvis.chat_voice import ChatVoiceRelay, HybridRelay, streams_turns
-from precursor_jarvis.config import PLUGIN_ID, load_settings, skipped_servers
+from precursor_jarvis.config import PLUGIN_ID, REALTIME_MODELS, load_settings, skipped_servers
 from precursor_jarvis.relay import Relay, voice_live_url
 from precursor_jarvis.schemas import (
+    Choice,
     ConversationOut,
     HistoryLine,
+    JarvisOptions,
     JarvisStatus,
     SessionOut,
     SessionRename,
+    VoiceOut,
 )
 from precursor_jarvis.session import instructions, session_config
 
@@ -79,6 +82,29 @@ async def jarvis_status(session: AsyncSession = Depends(get_session)) -> JarvisS
         model=settings.model,
         voice=settings.voice,
         assistant_name=settings.assistant_name,
+    )
+
+
+@router.get("/options", response_model=JarvisOptions)
+async def jarvis_options(session: AsyncSession = Depends(get_session)) -> JarvisOptions:
+    found: list[voices.Voice] = []
+    language, problem = "", None
+    try:
+        auth = await resolve_speech_service_auth(session)
+        language = auth.language
+        found = await voices.list_voices(auth)
+    except Exception as exc:  # Speech not set up, signed out, or the list unreachable
+        problem = str(exc) or type(exc).__name__
+    return JarvisOptions(
+        realtime_models=[Choice(value=v, label=label) for v, label in REALTIME_MODELS],
+        languages=[Choice(value=v, label=label) for v, label in voices.languages(found)],
+        voices=[
+            VoiceOut(name=v.name, label=v.label, locale=v.locale, gender=v.gender, hd=v.hd)
+            for v in found
+        ],
+        native_voices=list(voices.NATIVE_VOICES),
+        speech_language=language,
+        problem=problem,
     )
 
 
@@ -148,7 +174,7 @@ async def _open_session(
         servers = await tool_servers(session)
     language = settings.language or auth.language
     # Read the agenda while Voice Live connects; a session never waits long for it.
-    reading = asyncio.create_task(prefetch.AGENDA.load(settings.weather_place, chat.id))
+    reading = asyncio.create_task(prefetch.AGENDA.load(chat.id))
     _background.add(warming := asyncio.create_task(prefetch.warm_tools(skipped_servers(settings))))
     warming.add_done_callback(_background.discard)
     try:

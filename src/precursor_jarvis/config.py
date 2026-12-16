@@ -17,6 +17,13 @@ PLUGIN_ID = "jarvis"
 API_VERSION = "2026-04-10"
 
 DEFAULT_MODEL = "gpt-realtime"
+#: Voice Live's realtime models the settings offer, with their names.
+REALTIME_MODELS = (
+    ("gpt-realtime", "GPT Realtime"),
+    ("gpt-realtime-mini", "GPT Realtime mini"),
+    ("microsoft-realtime-flash-1", "Microsoft Realtime Flash 1"),
+    ("azure-realtime", "Azure Realtime"),
+)
 DEFAULT_VOICE = "fr-FR-Vivienne:DragonHDLatestNeural"
 
 
@@ -42,8 +49,6 @@ class JarvisSettings(BaseModel):
     #: Tool servers the voice turns leave out, comma-separated: heavy ones a
     #: spoken request rarely needs, which a turn would otherwise wait for.
     voice_skip_servers: str = "playwright,playwright-pinned,cmd-runner,drawio,kanban.board"
-    #: A place whose weather is read ahead with the agenda (empty: none).
-    weather_place: str = ""
     #: What the assistant is called (the plugin stays "Jarvis").
     assistant_name: str = Field(default="Jarvis", min_length=1, max_length=40)
 
