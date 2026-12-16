@@ -105,6 +105,14 @@ declare module "@precursor/host" {
   export interface MessageKindSender {
     label: string;
     icon?: ComponentType<MessageKindIconProps>;
+    /** #647: the bubble's corner icon, or core's own for the user or the assistant. */
+    avatar?: ComponentType<MessageKindIconProps> | "user" | "assistant";
+    /** #647: the bubble edge's colour when the avatar is the kind's own. */
+    tone?: string;
+    /** #647: a badge at the avatar's bottom right (the channel). */
+    badge?: ComponentType<MessageKindIconProps>;
+    /** #647: the badge on the assistant's replies to a row of this kind. */
+    replyBadge?: ComponentType<MessageKindIconProps>;
   }
   /** Newer than HOST_API_VERSION 2: may be missing. */
   export const registerMessageKind: ((kind: string, sender: MessageKindSender) => void) | undefined;

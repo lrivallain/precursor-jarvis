@@ -6,6 +6,7 @@
 import * as host from "@precursor/host";
 import { registerSection, registerSettingsPage } from "@precursor/host";
 import { JarvisIcon, JarvisMark } from "./JarvisIcon";
+import { JARVIS_TONE, JarvisAvatar, MicBadge, PrecursorBadge } from "./kindIcons";
 import { JarvisMain } from "./JarvisMain";
 import { JarvisSidebar } from "./JarvisSidebar";
 import { JarvisStrip, sendToJarvis } from "./JarvisStrip";
@@ -56,9 +57,19 @@ registerSettingsPage({
 host.registerOverlay?.({ id: PLUGIN_ID, Component: MiniOrb });
 /** Who said a session's lines, under the assistant's current name. */
 function registerKinds(name: string): void {
-  host.registerMessageKind?.(VOICE, { label: name, icon: JarvisMark });
-  host.registerMessageKind?.(HEARD, { label: `Vous, à ${name}` });
-  host.registerMessageKind?.(DELEGATED, { label: `${name} → Precursor`, icon: JarvisMark });
+  // avatar, tone, badge and replyBadge: the bubbles' corner icon and edge (#647);
+  // an older host ignores them.
+  host.registerMessageKind?.(VOICE, { label: name, icon: JarvisMark, avatar: JarvisAvatar, tone: JARVIS_TONE });
+  host.registerMessageKind?.(HEARD, { label: `Vous, à ${name}`, avatar: "user", badge: MicBadge });
+  host.registerMessageKind?.(DELEGATED, {
+    label: `${name} → Precursor`,
+    icon: JarvisMark,
+    avatar: JarvisAvatar,
+    tone: JARVIS_TONE,
+    badge: PrecursorBadge,
+    // Precursor's answer is read out by Jarvis.
+    replyBadge: JarvisAvatar,
+  });
 }
 let named = "";
 const nameKinds = () => {
