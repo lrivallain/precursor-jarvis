@@ -9,8 +9,10 @@
  */
 
 import { apiErrorMessage } from "@precursor/host";
+import type { SectionHost } from "@precursor/host";
 import { jarvisApi, type JarvisSession, type JarvisStatus } from "./api";
-import { EMPTY, historyEntries, reduce, type Entry, type TranscriptState } from "./transcript";
+import { openConversation } from "./open";
+import { EMPTY, historyEntries, reduce, type Entry, type Opened, type TranscriptState } from "./transcript";
 import { isTyping, spaceAction } from "./listenKeys";
 import { VoiceSession, type ListenMode, type VoiceEvent } from "./voiceSession";
 
@@ -190,6 +192,24 @@ export class JarvisStore {
 
   interrupt(): void {
     this.voice?.interrupt();
+  }
+
+  /** The Jarvis section's host, once it is on screen (to open a session as a chat). */
+  private host: SectionHost | null = null;
+
+  setHost(host: SectionHost | null): void {
+    this.host = host;
+  }
+
+  /** Open a conversation in its own section (its link when the host can't). */
+  open(ref: Opened): void {
+    if (this.host) openConversation(this.host, ref);
+    else window.open(ref.url, "_blank", "noopener");
+  }
+
+  /** Open a session in the Chats section. */
+  async openAsChat(publicId: string): Promise<void> {
+    this.open(await jarvisApi.conversation(publicId));
   }
 
   /** The picker next to the orb: applies to the live session at once, and is kept. */

@@ -239,3 +239,38 @@ async def test_one_setting_is_saved_without_touching_the_others(
     monkeypatch.delattr(config.plugin_api, "write_plugin_settings")
     with pytest.raises(config.SettingsReadOnly):
         await config.save_setting(None, "listen_mode", "speakers")  # type: ignore[arg-type]
+
+
+async def test_a_delegation_cut_off_still_closes_its_card(monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+    from types import SimpleNamespace as NS
+
+    from precursor_jarvis import chat_voice
+
+    told: list[dict[str, Any]] = []
+    started = asyncio.Event()
+
+    async def tell(event: dict[str, Any]) -> None:
+        told.append(event)
+
+    async def never(*_a: Any, **_k: Any) -> Any:
+        started.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(chat_voice, "ask_assistant", never)
+    relay = NS(tell=tell, chat=NS(id=1), tools=NS(spawn=lambda c: c.close()), user_speaking=False)
+    speaker = chat_voice.Speaker(relay, NS(host="h", headers={}), "v", "fr-FR")  # type: ignore[arg-type]
+    await speaker.answer("la météo", chat_voice._Clock(), call_id="c1")
+    await started.wait()
+    await speaker.interrupt()
+    done = [e for e in told if e.get("type") == "jarvis.tool"]
+    assert done == [
+        {
+            "type": "jarvis.tool",
+            "name": "ask_precursor",
+            "call_id": "c1",
+            "status": "done",
+            "output": "Interrompu.",
+        }
+    ]
+    await speaker.client.aclose()

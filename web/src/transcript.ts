@@ -140,7 +140,16 @@ export function reduce(state: TranscriptState, ev: Ev): TranscriptState {
     // answers; its text arrives later, often after the reply has started.
     case "input_audio_buffer.committed":
       return { ...state, entries: upsert(state.entries, `u-${str(ev.item_id)}`, "user", () => "…", true) };
+    // The session ended: whatever was still running won't report back.
     case "jarvis.closed":
+      return {
+        ...state,
+        suggestions: [],
+        tool: null,
+        entries: state.entries.map((e) =>
+          e.kind === "tool" && e.status === "running" ? { ...e, status: "done" as const, endedAt: Date.now(), output: "Interrompu." } : e,
+        ),
+      };
     case "input_audio_buffer.speech_started":
       return state.suggestions.length ? { ...state, suggestions: [] } : state;
     case "conversation.item.input_audio_transcription.failed":

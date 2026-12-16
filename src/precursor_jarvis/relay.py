@@ -320,6 +320,19 @@ class Relay:
         try:
             arguments = self._arguments.pop(str(item.get("call_id")), None)
             result = await run_tool(name, arguments or str(item.get("arguments") or ""), self.tools)
+        except asyncio.CancelledError:
+            # The session is closing: still close the tool's card on the page.
+            with contextlib.suppress(Exception):
+                await self._tell(
+                    {
+                        "type": "jarvis.tool",
+                        "name": name,
+                        "call_id": call_id,
+                        "status": "done",
+                        "output": "Interrompu.",
+                    }
+                )
+            raise
         except Exception:  # a broken tool must not end the conversation
             logger.exception("Jarvis tool %s failed", name)
             output, opened = "L'outil a échoué.", None

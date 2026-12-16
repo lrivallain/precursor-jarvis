@@ -171,51 +171,64 @@ class Speaker:
 
         speaking = asyncio.create_task(self._speak(sentences, rid, clock))
         reply = ""
+        # Cancelled (cut off, replaced by a newer request, the session closing):
+        # the page is still told the request is over, or its card would run forever.
+        cancelled = False
         try:
-            known = prefetch.context_block(prefetch.BRIEFING.text)
-            if not prefetch.BRIEFING.fresh:
-                self.relay.tools.spawn(_refresh())
-            prompt = f"{text}\n\n({known})" if known else text
-            result = await ask_assistant(
-                self.relay.chat.id,
-                text,
-                kind=kind,
-                model_prompt=prompt + VOICE_HINT,
-                on_text=on_text,
-                servers=self.servers,
-                timeout=ANSWER_TIMEOUT,
-            )
-            reply = result.reply or ""
-            if result.awaiting_approval:
-                sentences.put_nowait("Une action attend ton approbation dans la conversation.")
-        except (
-            PluginConversationError,
-            Exception,
-        ) as exc:  # busy, stopped, timed out, a provider error
-            logger.warning("Jarvis chat voice: the turn failed: %s", exc)
-            sentences.put_nowait("Je n'ai pas pu répondre, désolé.")
-        finally:
-            for sentence in cut.flush():
-                sentences.put_nowait(sentence)
-            sentences.put_nowait(None)
-        try:
+            try:
+                known = prefetch.context_block(prefetch.BRIEFING.text)
+                if not prefetch.BRIEFING.fresh:
+                    self.relay.tools.spawn(_refresh())
+                prompt = f"{text}\n\n({known})" if known else text
+                result = await ask_assistant(
+                    self.relay.chat.id,
+                    text,
+                    kind=kind,
+                    model_prompt=prompt + VOICE_HINT,
+                    on_text=on_text,
+                    servers=self.servers,
+                    timeout=ANSWER_TIMEOUT,
+                )
+                reply = result.reply or ""
+                if result.awaiting_approval:
+                    sentences.put_nowait("Une action attend ton approbation dans la conversation.")
+            except (
+                PluginConversationError,
+                Exception,
+            ) as exc:  # busy, stopped, timed out, a provider error
+                logger.warning("Jarvis chat voice: the turn failed: %s", exc)
+                sentences.put_nowait("Je n'ai pas pu répondre, désolé.")
+            finally:
+                for sentence in cut.flush():
+                    sentences.put_nowait(sentence)
+                sentences.put_nowait(None)
             await speaking
+        except asyncio.CancelledError:
+            cancelled = True
+            speaking.cancel()
         finally:
-            await tell(
-                {"type": "response.audio_transcript.done", "item_id": item_id, "transcript": reply}
-            )
-            await tell({"type": "response.done", "response": {"id": rid, "output": []}})
-            if call_id:
+            with contextlib.suppress(Exception):
                 await tell(
                     {
-                        "type": "jarvis.tool",
-                        "name": "ask_precursor",
-                        "call_id": call_id,
-                        "status": "done",
-                        "output": reply[:4000],
+                        "type": "response.audio_transcript.done",
+                        "item_id": item_id,
+                        "transcript": reply,
                     }
                 )
-            logger.info("Jarvis chat voice latency: %s", clock.report())
+                await tell({"type": "response.done", "response": {"id": rid, "output": []}})
+                if call_id:
+                    await tell(
+                        {
+                            "type": "jarvis.tool",
+                            "name": "ask_precursor",
+                            "call_id": call_id,
+                            "status": "done",
+                            "output": (reply or ("Interrompu." if cancelled else ""))[:4000],
+                        }
+                    )
+                logger.info("Jarvis chat voice latency: %s", clock.report())
+        if cancelled:
+            raise asyncio.CancelledError
         if on_done is not None and reply:
             await on_done(reply)
 

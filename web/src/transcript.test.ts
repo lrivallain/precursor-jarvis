@@ -127,3 +127,13 @@ describe("history", () => {
     expect(conversationIdIn(null)).toBeNull();
   });
 });
+
+describe("a session that ends", () => {
+  it("closes the tools still running, which won't report back", () => {
+    let state = reduce(EMPTY, { type: "jarvis.tool", name: "ask_precursor", call_id: "c1", status: "running" });
+    expect(state.tool).toBe("ask_precursor");
+    state = reduce(state, { type: "jarvis.closed" });
+    expect(state.tool).toBeNull();
+    expect(state.entries.find((e) => e.kind === "tool")).toMatchObject({ status: "done", output: "Interrompu." });
+  });
+});

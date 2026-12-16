@@ -17,9 +17,11 @@ on Azure Voice Live.
   last one and of what you worked on recently. A session where nothing was
   said is dropped. The section shows it in the app's own chat view: Jarvis's
   lines and yours are named (with the orb's mark), Precursor's answers,
-  canvases, tool calls and approvals are there too, and what is being said or
-  worked on shows above the composer. Typed text goes to Jarvis while a
-  session is live.
+  canvases, tool calls and approvals are there too. Above the composer sits
+  the voice dock: the orb (click, or hold to talk), what is happening in plain
+  words, the actions that fit (interrupt, pause, open the session in Chats,
+  end; resume or start one when idle), the listening mode, and what is being
+  said or worked on. Typed text goes to Jarvis while a session is live.
 - **Keeps going in the background.** Leave the Jarvis section and the
   conversation goes on: the same orb, small, which you can drag anywhere, shows
   what Jarvis is doing. Its wave follows the voice, an arc turns while Jarvis

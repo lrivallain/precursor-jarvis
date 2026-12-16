@@ -7,6 +7,7 @@ import { EntryView } from "./Entries";
 import { JarvisOrb } from "./JarvisOrb";
 import { ModeSwitch } from "./ModeSwitch";
 import { openConversation } from "./open";
+import { assistantName } from "./names";
 import { TOOL_LABEL } from "./toolLabels";
 import { jarvis } from "./jarvisStore";
 import { useJarvis } from "./useJarvis";
@@ -17,16 +18,85 @@ const KIND_ICON = { topic: Hash, chat: MessageSquare, agent: Bot } as const;
 const ChatView = precursor.ChatView;
 
 export function JarvisMain({ host }: { host: SectionHost }) {
+  const { viewing } = useJarvis();
+  useEffect(() => {
+    jarvis.setHost(host);
+    return () => jarvis.setHost(null);
+  }, [host]);
+
+  if (!ChatView) {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <LegacyHeader host={host} />
+        <LegacyTranscript host={host} current={jarvis.getSnapshot().viewing === jarvis.getSnapshot().transcriptOf} />
+      </div>
+    );
+  }
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <Alerts />
+      {viewing ? (
+        // The session is an ordinary chat: the host's view shows it all (lines,
+        // canvases, tool calls, approvals, links); the voice dock sits above its
+        // composer (JarvisStrip).
+        <div className="flex min-h-0 flex-1 flex-col">
+          <ChatView key={viewing} publicId={viewing} onArchived={() => jarvis.clearView()} />
+        </div>
+      ) : (
+        <Welcome />
+      )}
+    </div>
+  );
+}
+
+/** No session yet: the orb, and how to start. */
+function Welcome() {
+  const { phase, status, mode } = useJarvis();
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-5 px-6">
+      <JarvisOrb
+        phase={phase}
+        levels={jarvis.levels}
+        size={176}
+        hint="Parler (nouvelle session)"
+        onClick={() => phase === "idle" && void jarvis.start(null)}
+      />
+      <div className="flex flex-col items-center gap-1 text-center">
+        <span className="text-base font-medium text-text">Parler à {assistantName(status)}</span>
+        <span className="text-sm text-muted">Touchez l'orbe, puis parlez. Dites « pause », « stop » ou « nouvelle discussion ».</span>
+      </div>
+      <ModeSwitch mode={mode} onChange={(m) => jarvis.setMode(m)} />
+    </div>
+  );
+}
+
+/** What stops Jarvis from working, above everything. */
+function Alerts() {
+  const { status, error } = useJarvis();
+  if ((!status || status.ready) && !error) return null;
+  return (
+    <div className="flex flex-col items-center gap-2 px-6 pt-3">
+      {status && !status.ready && (
+        <div className="max-w-xl rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm text-text">
+          {status.problem} Jarvis utilise la ressource de Réglages → Speech-to-text.
+        </div>
+      )}
+      {error && (
+        <div className="max-w-xl rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2 text-sm text-text">{error}</div>
+      )}
+    </div>
+  );
+}
+
+/** The orb above the transcript, for a host without `ChatView` (no composer to dock in). */
+function LegacyHeader({ host }: { host: SectionHost }) {
   const { status, phase, error, transcript, viewing, transcriptOf, sessions, mode, talking } = useJarvis();
-  // Push to talk: while live, the orb is held to talk (Space does the same).
   const holding = mode === "push_to_talk" && phase !== "idle" && phase !== "connecting" && phase !== "paused";
   const current = viewing !== null && viewing === transcriptOf;
   const past = phase === "idle" && viewing !== null && !current;
   const title = sessions.find((s) => s.public_id === viewing)?.title;
   const tool = transcript.tool ? TOOL_LABEL[transcript.tool] : null;
-
   return (
-    <div className="flex h-full min-h-0 flex-col">
       <div className="relative z-10 flex flex-col items-center gap-3 px-6 pt-6 pb-1">
         <div className="absolute top-3 right-4">
           <ModeSwitch mode={mode} onChange={(m) => jarvis.setMode(m)} />
@@ -93,19 +163,6 @@ export function JarvisMain({ host }: { host: SectionHost }) {
           </div>
         )}
       </div>
-      {ChatView ? (
-        viewing && (
-          // The session is an ordinary chat: the host's view shows it all (lines,
-          // canvases, tool calls, approvals, links). What isn't stored yet is in
-          // the strip above its composer (JarvisStrip).
-          <div className="flex min-h-0 flex-1 flex-col border-t border-border">
-            <ChatView key={viewing} publicId={viewing} onArchived={() => jarvis.clearView()} />
-          </div>
-        )
-      ) : (
-        <LegacyTranscript host={host} current={current} />
-      )}
-    </div>
   );
 }
 
