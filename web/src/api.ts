@@ -36,12 +36,15 @@ export interface JarvisOptions {
 export interface JarvisSession extends Opened {
   created_at: string;
   updated_at: string;
+  /** One of Jarvis's own chats; else a topic or chat of the user's where it spoke. */
+  owned: boolean;
 }
 
 interface SessionOut {
   chat: Opened;
   created_at: string;
   updated_at: string;
+  owned?: boolean;
 }
 
 const session = (publicId: string) => `/api/jarvis/sessions/${encodeURIComponent(publicId)}`;
@@ -60,6 +63,7 @@ export const jarvisApi = {
       ...s.chat,
       created_at: s.created_at,
       updated_at: s.updated_at,
+      owned: s.owned ?? true,
     })),
   history: (publicId: string, limit = 60) =>
     request<{ role: Role; content: string }[]>(`${session(publicId)}/history?limit=${limit}`),

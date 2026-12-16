@@ -112,7 +112,7 @@ function Actions({ phase, viewing, past }: { phase: Phase; viewing: string | nul
  * the listening mode; below, what is being said and the ways on offered.
  */
 export function VoiceDock({ past }: { past: boolean }) {
-  const { phase, mode, talking, transcript, status, viewing } = useJarvis();
+  const { phase, mode, talking, transcript, status, viewing, liveKind } = useJarvis();
   const name = assistantName(status);
   const tool = transcript.tool ? TOOL_LABEL[transcript.tool] : null;
   const holding = mode === "push_to_talk" && phase !== "idle" && phase !== "connecting" && phase !== "paused";
@@ -142,7 +142,7 @@ export function VoiceDock({ past }: { past: boolean }) {
           {hint && <div className="truncate text-xs text-muted">{hint}</div>}
         </div>
         <div className="flex items-center gap-1">
-          <Actions phase={phase} viewing={viewing} past={past} />
+          <Actions phase={phase} viewing={liveKind === "topic" ? null : viewing} past={past} />
         </div>
         <div className="hidden h-6 w-px bg-border sm:block" />
         <ModeSwitch mode={mode} onChange={(m) => jarvis.setMode(m)} />

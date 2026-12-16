@@ -10,15 +10,15 @@ import { VoiceDock } from "./VoiceDock";
  */
 export function JarvisStrip({ conversation }: ComposerStripProps) {
   const { live, viewing } = useJarvis();
-  if (conversation.kind !== "chat") return null;
+  // The live session wherever it is (one of Jarvis's chats, a topic, a chat).
   if (conversation.publicId === live) return <VoiceDock past={false} />;
-  if (!live && conversation.publicId === viewing) return <VoiceDock past />;
+  if (conversation.kind === "chat" && !live && conversation.publicId === viewing) return <VoiceDock past />;
   return null;
 }
 
 /** Typed text in the live session's chat goes to Jarvis, who answers aloud. */
 export function sendToJarvis(text: string, conversation: ComposerConversation): boolean {
-  if (conversation.kind !== "chat" || conversation.publicId !== jarvis.getSnapshot().live) return false;
+  if (conversation.publicId !== jarvis.getSnapshot().live) return false;
   jarvis.say(text);
   return true;
 }

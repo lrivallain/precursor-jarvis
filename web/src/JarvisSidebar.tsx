@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Archive, Check, Link2, MessageSquare, Pencil, Plus, Radio, Settings2 } from "lucide-react";
+import { Archive, Check, Hash, Link2, MessageSquare, Pencil, Plus, Radio, Settings2 } from "lucide-react";
 import { useConfirm, type SectionHost } from "@precursor/host";
 import type { JarvisSession } from "./api";
 import { PHASE_LABEL } from "./JarvisOrb";
@@ -59,7 +59,8 @@ function SessionRow({
   const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState(false);
   const copyLink = async () => {
-    await navigator.clipboard.writeText(new URL(sessionPath(session.public_id), window.location.origin).href);
+    const path = session.kind === "topic" ? session.url : sessionPath(session.public_id);
+    await navigator.clipboard.writeText(new URL(path, window.location.origin).href);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1500);
   };
@@ -102,11 +103,15 @@ function SessionRow({
     >
       <button
         type="button"
-        onClick={() => void jarvis.view(session.public_id)}
+        // A topic opens in the Topics section; a chat shows here.
+        onClick={() => (session.kind === "topic" ? openConversation(host, session) : void jarvis.view(session.public_id))}
         className="flex min-w-0 flex-1 flex-col px-3 py-1.5 text-left"
       >
         <span className="flex items-center gap-1.5 truncate text-sm text-text">
           {live && <Radio size={13} className="shrink-0 text-violet-600 dark:text-violet-300" />}
+          {!live && !session.owned && (
+            <Hash size={12} className="shrink-0 text-muted" aria-label={session.kind === "topic" ? "Topic" : "Chat"} />
+          )}
           <span className="truncate">{session.title}</span>
         </span>
         <span className="text-[11px] text-muted">{whenLabel(session.updated_at)}</span>
@@ -115,8 +120,8 @@ function SessionRow({
         <button
           type="button"
           className={icon}
-          aria-label="Ouvrir comme chat"
-          data-tooltip="Ouvrir comme chat"
+          aria-label={session.kind === "topic" ? "Ouvrir le topic" : "Ouvrir comme chat"}
+          data-tooltip={session.kind === "topic" ? "Ouvrir le topic" : "Ouvrir comme chat"}
           onClick={() => openConversation(host, session)}
         >
           <MessageSquare size={13} />
@@ -130,7 +135,7 @@ function SessionRow({
         >
           {copied ? <Check size={13} /> : <Link2 size={13} />}
         </button>
-        <button
+        {session.owned && <button
           type="button"
           className={icon}
           aria-label="Renommer"
@@ -141,8 +146,8 @@ function SessionRow({
           }}
         >
           <Pencil size={13} />
-        </button>
-        {!live && (
+        </button>}
+        {!live && session.owned && (
           <button type="button" className={icon} aria-label="Archiver" data-tooltip="Archiver" onClick={() => void archive()}>
             <Archive size={13} />
           </button>

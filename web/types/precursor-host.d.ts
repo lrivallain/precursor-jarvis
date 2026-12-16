@@ -170,8 +170,18 @@ declare module "@precursor/host" {
   export interface ComposerStripProps {
     conversation: ComposerConversation;
   }
+  /** #656: a button in the composer's toolbar, next to the microphone. */
+  export interface ComposerAction {
+    id: string;
+    label: string;
+    icon: ComponentType<{ size?: number; className?: string }>;
+    run: (conversation: ComposerConversation) => void | Promise<void>;
+    visible?: (conversation: ComposerConversation) => boolean;
+  }
   export interface ComposerPlugin {
     id: string;
+    /** #656: buttons in the composer's toolbar; an older host ignores them. */
+    actions?: ComposerAction[];
     /** Above every topic's and chat's composer; null where the plugin has nothing. */
     Strip?: ComponentType<ComposerStripProps>;
     /** Offered typed text first; true when the plugin took it. */

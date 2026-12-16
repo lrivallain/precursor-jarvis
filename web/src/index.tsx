@@ -90,4 +90,34 @@ const nameKinds = () => {
 };
 nameKinds();
 jarvis.subscribe(nameKinds);
-host.registerComposerPlugin?.({ id: PLUGIN_ID, Strip: JarvisStrip, onSend: sendToJarvis });
+// "Discuter avec Jarvis" in every topic's and chat's composer (#656): a voice
+// session in that conversation, with its content (#657). Registered again when
+// the session or the name changes, so its label and visibility follow.
+const talkHere = () => {
+  const name = assistantName(jarvis.getSnapshot().status);
+  host.registerComposerPlugin?.({
+    id: PLUGIN_ID,
+    Strip: JarvisStrip,
+    onSend: sendToJarvis,
+    actions: [
+      {
+        id: "talk",
+        label: `Discuter avec ${name}`,
+        icon: JarvisMark,
+        visible: (conversation) => conversation.publicId !== jarvis.getSnapshot().live,
+        run: (conversation) => jarvis.talkIn({ kind: conversation.kind, publicId: conversation.publicId }),
+      },
+    ],
+  });
+};
+let talkKey = "";
+const refreshTalk = () => {
+  const { live, status } = jarvis.getSnapshot();
+  const key = `${live}|${assistantName(status)}`;
+  if (key !== talkKey) {
+    talkKey = key;
+    talkHere();
+  }
+};
+refreshTalk();
+jarvis.subscribe(refreshTalk);

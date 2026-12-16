@@ -136,6 +136,7 @@ async def list_sessions(
             chat=ConversationOut(**asdict(item.conversation)),
             created_at=item.created_at,
             updated_at=item.updated_at,
+            owned=item.owned,
         )
         for item in found
     ]

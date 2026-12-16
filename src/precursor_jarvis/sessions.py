@@ -107,6 +107,8 @@ class Listed:
     conversation: ConversationRef
     created_at: datetime
     updated_at: datetime
+    #: One of Jarvis's own chats (it may rename or archive it), not the user's.
+    owned: bool = True
 
 
 async def listed(session: AsyncSession, limit: int = 50) -> list[Listed]:
@@ -119,7 +121,9 @@ async def listed(session: AsyncSession, limit: int = 50) -> list[Listed]:
         for item in await plugin_api.plugin_conversations(session, f"{PLUGIN_ID}.", limit):
             ref = item.conversation
             if ref.public_id not in found:
-                found[ref.public_id] = Listed(ref, item.last_activity, item.last_activity)
+                found[ref.public_id] = Listed(
+                    ref, item.last_activity, item.last_activity, owned=False
+                )
     return sorted(found.values(), key=lambda i: i.updated_at, reverse=True)[:limit]
 
 

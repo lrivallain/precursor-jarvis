@@ -69,6 +69,8 @@ class SessionOut(BaseModel):
     chat: ConversationOut
     created_at: datetime
     updated_at: datetime
+    #: One of Jarvis's own chats; else a topic or chat of the user's where it spoke.
+    owned: bool = True
 
 
 class SessionRename(BaseModel):

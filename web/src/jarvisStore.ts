@@ -36,6 +36,8 @@ export interface JarvisState {
   mode: ListenMode;
   /** Push to talk: Space or the orb is held. */
   talking: boolean;
+  /** What the live session is in: one of Jarvis's chats, or a topic or chat of the user's. */
+  liveKind: "topic" | "chat" | null;
 }
 
 /** What the user sees of the phase, from the session's events. */
@@ -68,6 +70,7 @@ const INITIAL: JarvisState = {
   transcript: EMPTY,
   mode: "speakers",
   talking: false,
+  liveKind: null,
 };
 
 type Listener = () => void;
@@ -129,14 +132,19 @@ export class JarvisStore {
     if (!this.state.live) this.set({ viewing: null, earlier: [] });
   }
 
-  /** Talk: resume `publicId`, or start a new session. */
-  async start(publicId?: string | null): Promise<void> {
+  /** "Discuter avec Jarvis": a voice session in this topic or chat, with its content. */
+  async talkIn(conversation: { kind: "topic" | "chat"; publicId: string }): Promise<void> {
+    await this.start(conversation.publicId, conversation.kind);
+  }
+
+  /** Talk: resume `publicId` (a topic or chat), or start a new session. */
+  async start(publicId?: string | null, kind: "topic" | "chat" = "chat"): Promise<void> {
     const previous = this.voice;
     this.voice = null;
     previous?.stop();
     const resuming = publicId ?? null;
-    if (resuming && this.state.viewing !== resuming) await this.view(resuming);
-    this.liveEarlier = resuming ? this.state.earlier : [];
+    if (resuming && kind === "chat" && this.state.viewing !== resuming) await this.view(resuming);
+    this.liveEarlier = resuming && kind === "chat" ? this.state.earlier : [];
     this.set({
       error: null,
       phase: "connecting",
@@ -164,6 +172,7 @@ export class JarvisStore {
           this.set({
             phase: "idle",
             live: null,
+            liveKind: null,
             transcript: reduce(this.state.transcript, { type: "jarvis.closed" }),
           });
           // Give the server a moment to name or drop the session it just closed.
@@ -327,11 +336,14 @@ export class JarvisStore {
       this.set({ error: err?.message ?? "Voice Live error" });
     }
     if (ev.type === "jarvis.ready") {
-      const chat = ev.chat as { public_id: string };
+      const chat = ev.chat as { public_id: string; kind?: string };
+      const topic = chat.kind === "topic";
       this.set({
         live: chat.public_id,
+        liveKind: topic ? "topic" : "chat",
         transcriptOf: chat.public_id,
-        viewing: chat.public_id,
+        // A topic stays in the Topics section: the Jarvis section's view is for chats.
+        ...(topic ? {} : { viewing: chat.public_id }),
         earlier: this.liveEarlier,
       });
       void this.reloadSessions();
