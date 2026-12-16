@@ -8,7 +8,7 @@
  * reads the same state.
  */
 
-import { apiErrorMessage } from "@precursor/host";
+import { apiErrorMessage, request } from "@precursor/host";
 import type { OverlayHost, SectionHost } from "@precursor/host";
 import { PLUGIN_ID } from "./ids";
 import { jarvisApi, type JarvisSession, type JarvisStatus } from "./api";
@@ -234,10 +234,10 @@ export class JarvisStore {
     this.host = host;
   }
 
-  /** Open a conversation in its own section (its link when the host can't). */
+  /** Open a conversation in its own section, in this tab (a new tab only as a last resort). */
   open(ref: Opened): void {
     if (this.host) openConversation(this.host, ref);
-    else window.open(ref.url, "_blank", "noopener");
+    else void openInApp(ref);
   }
 
   /** Open a session in the Chats section. */
@@ -380,4 +380,26 @@ export const jarvis = new JarvisStore();
 /** A session's own address: the Jarvis section with the session's id. */
 export function sessionPath(publicId: string): string {
   return `/${PLUGIN_ID}/${encodeURIComponent(publicId)}`;
+}
+
+/**
+ * Outside the Jarvis section the plugin has no section host: open a topic or chat
+ * the way the app's own links do (its open events, no page reload, so the voice
+ * session goes on). The events aren't plugin API: a new tab if they fail.
+ */
+async function openInApp(ref: Opened): Promise<void> {
+  try {
+    if (ref.kind === "topic") {
+      window.dispatchEvent(new CustomEvent("precursor:open-topic", { detail: { topicId: ref.id } }));
+      return;
+    }
+    if (ref.kind === "chat") {
+      const chat = await request<{ id: number }>(`/api/chats/by-public-id/${encodeURIComponent(ref.public_id)}`);
+      window.dispatchEvent(new CustomEvent("precursor:open-chat", { detail: { chat } }));
+      return;
+    }
+  } catch {
+    // fall through to the link
+  }
+  window.open(ref.url, "_blank", "noopener");
 }

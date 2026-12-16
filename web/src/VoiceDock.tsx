@@ -112,7 +112,7 @@ function Actions({ phase, viewing, past }: { phase: Phase; viewing: string | nul
  * the listening mode; below, what is being said and the ways on offered.
  */
 export function VoiceDock({ past }: { past: boolean }) {
-  const { phase, mode, talking, transcript, status, viewing, liveKind } = useJarvis();
+  const { phase, mode, talking, transcript, status, viewing, liveKind, live: liveId } = useJarvis();
   const name = assistantName(status);
   const tool = transcript.tool ? TOOL_LABEL[transcript.tool] : null;
   const holding = mode === "push_to_talk" && phase !== "idle" && phase !== "connecting" && phase !== "paused";
@@ -120,6 +120,8 @@ export function VoiceDock({ past }: { past: boolean }) {
   const { title, hint } = dockStatus({ phase, mode, talking, tool: tool?.running ?? null, name, past });
   const live = phase !== "idle";
   const now = live ? stripEntries(transcript.entries) : [];
+  // Not the conversation the session is held in: the user is there already.
+  const others = transcript.opened.filter((ref) => ref.public_id !== liveId);
 
   return (
     <div className="mb-2 flex flex-col gap-2 rounded-2xl border border-border bg-surface/70 p-2 pr-2.5 shadow-sm backdrop-blur">
@@ -148,14 +150,14 @@ export function VoiceDock({ past }: { past: boolean }) {
         <ModeSwitch mode={mode} onChange={(m) => jarvis.setMode(m)} />
       </div>
       {live && transcript.approvals.length > 0 && <ApprovalCard items={transcript.approvals} />}
-      {(now.length > 0 || transcript.suggestions.length > 0 || (live && transcript.opened.length > 0)) && (
+      {(now.length > 0 || transcript.suggestions.length > 0 || (live && others.length > 0)) && (
         <div className="flex flex-col gap-2 px-1 pb-1">
           {now.map((entry) => (
             <EntryView key={entry.id} entry={entry} onAsk={(text) => jarvis.say(text)} />
           ))}
           <Chips>
             {live &&
-              transcript.opened.map((ref) => {
+              others.map((ref) => {
                 const Icon = KIND_ICON[ref.kind];
                 return (
                   <button
