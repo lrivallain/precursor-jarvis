@@ -6,7 +6,7 @@ export const TOOL_LABEL: Record<string, { running: string; done: string; Icon: L
   recent_conversations: { running: "Coup d'œil aux conversations récentes…", done: "Conversations récentes", Icon: History },
   read_conversation: { running: "Lecture de la conversation…", done: "Conversation lue", Icon: BookOpen },
   open_conversation: { running: "Recherche de la conversation…", done: "Conversation trouvée", Icon: History },
-  ask_precursor: { running: "Precursor s'en occupe (outils, Microsoft 365…)", done: "Demandé à Precursor", Icon: Wrench },
+  ask_precursor: { running: "Precursor traite la demande…", done: "Demandé à Precursor", Icon: Wrench },
   start_conversation: { running: "Lancement d'une conversation…", done: "Conversation lancée", Icon: Rocket },
   continue_conversation: { running: "Envoi à la conversation…", done: "Message envoyé", Icon: Send },
 };
