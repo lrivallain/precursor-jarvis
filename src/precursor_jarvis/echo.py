@@ -16,8 +16,10 @@ import unicodedata
 from collections.abc import Callable
 from difflib import SequenceMatcher
 
-#: How long after Jarvis stops a new turn may still be its tail.
-_TAIL_S = 1.5
+#: How long after Jarvis stops a new turn may still be its tail. Long enough
+#: for the page's own lag (its playback report, a cut reply's last buffer) and
+#: for room reverberation; a turn this soon that repeats Jarvis is its echo.
+_TAIL_S = 4.0
 #: Jarvis's recent speech kept for comparison, in characters.
 _KEEP = 1200
 #: Shorter turns are never dropped: too little to compare.
@@ -53,12 +55,14 @@ _ANSWERS = frozenset(
 )
 
 _NOT_WORD = re.compile(r"[^a-z0-9]+")
+#: "09h30" heard back for "9h30": leading zeros say nothing.
+_LEADING_ZEROS = re.compile(r"\b0+(?=\d)")
 
 
 def normalize(text: str) -> str:
     plain = unicodedata.normalize("NFKD", text.lower())
     plain = "".join(c for c in plain if not unicodedata.combining(c))
-    return _NOT_WORD.sub(" ", plain).strip()
+    return _LEADING_ZEROS.sub("", _NOT_WORD.sub(" ", plain).strip())
 
 
 def repeats(turn: str, spoken: str) -> bool:
@@ -87,6 +91,8 @@ class EchoGuard:
         self._playing = False
         self._stopped_at = float("-inf")
         self._suspects: set[str] = set()
+        #: Why the last ``is_echo`` answered as it did (for the log).
+        self.last_reason = ""
         # Suspects that started while Jarvis was talking, not in its tail.
         self._over: set[str] = set()
 
@@ -109,14 +115,18 @@ class EchoGuard:
     def is_echo(self, item_id: str, transcript: str, *, command: bool = False) -> bool:
         """Whether a turn is Jarvis heard back; a `command` is never a mere fragment."""
         if item_id not in self._suspects:
+            self.last_reason = f"not suspect (playing={self._playing}, since stop={self._now() - self._stopped_at:.1f}s)"
             return False
         self._suspects.discard(item_id)
         over = item_id in self._over
         self._over.discard(item_id)
         turn = normalize(transcript)
         if over and not command and is_fragment(turn):
+            self.last_reason = "fragment over Jarvis"
             return True
-        return repeats(turn, self._spoken)
+        echo = repeats(turn, self._spoken)
+        self.last_reason = f"suspect ({'over' if over else 'tail'}), repeats={echo}"
+        return echo
 
 
 def is_fragment(turn: str) -> bool:

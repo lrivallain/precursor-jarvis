@@ -215,7 +215,9 @@ class Relay:
     async def _transcribed(self, item_id: str, transcript: str) -> None:
         self._awaiting.discard(item_id)
         command = detect(transcript)
-        if self.echo.is_echo(item_id, transcript, command=command is not None):
+        echo = self.echo.is_echo(item_id, transcript, command=command is not None)
+        logger.info("Jarvis heard %r: %s", transcript[:80], self.echo.last_reason)
+        if echo:
             await self._drop_turn(item_id, "echo")
         elif command is not None:
             await self._drop_turn(item_id, "command")

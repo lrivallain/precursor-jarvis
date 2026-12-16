@@ -96,3 +96,24 @@ def test_a_short_turn_after_jarvis_stopped_is_not_a_fragment() -> None:
     clock.t += 0.5
     guard.speech_started("u1")
     assert not guard.is_echo("u1", "Et Lyon ?")
+
+
+def test_a_time_heard_back_with_a_leading_zero_is_still_an_echo() -> None:
+    now = [100.0]
+    guard = EchoGuard(clock=lambda: now[0])
+    guard.heard("D'abord, à 9h30, il y a le Coproj LDH.")
+    guard.playback(True)
+    guard.speech_started("u1")
+    assert guard.is_echo("u1", "D'abord à 09h30.")
+
+
+def test_a_repeat_a_few_seconds_after_jarvis_stops_is_its_tail() -> None:
+    now = [100.0]
+    guard = EchoGuard(clock=lambda: now[0])
+    guard.heard("Oui, à 9h30 tu as deux réunions qui se chevauchent.")
+    guard.playback(True)
+    now[0] += 5
+    guard.playback(False)
+    now[0] += 3
+    guard.speech_started("u1")
+    assert guard.is_echo("u1", "Oui, à 9h30.")
