@@ -5,7 +5,7 @@ from precursor_jarvis import voices
 
 def test_parse_keeps_named_voices_and_marks_hd_ones() -> None:
     payload = [
-        {"ShortName": "fr-FR-Remy:DragonHDLatestNeural", "LocalName": "Rémy", "Locale": "fr-FR",
+        {"ShortName": "fr-FR-Remy:DragonHDLatestNeural", "LocalName": "Rémy Dragon HD Latest", "Locale": "fr-FR",
          "LocaleName": "French (France)", "Gender": "Male"},
         {"ShortName": "fr-FR-DeniseNeural", "DisplayName": "Denise", "Locale": "fr-FR",
          "LocaleName": "French (France)", "Gender": "Female"},

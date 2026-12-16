@@ -8,6 +8,7 @@ synthesis.
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -17,6 +18,9 @@ import httpx
 from precursor.plugin_api import SpeechServiceAuth
 
 TTL_SECONDS = 24 * 3600
+#: The HD voices' names end with their family ("Remy Dragon HD Latest"); the
+#: settings list them under their own heading instead.
+_HD_SUFFIX = re.compile(r"\s+Dragon HD.*$")
 
 #: The native voices of the realtime models.
 NATIVE_VOICES = (
@@ -41,14 +45,16 @@ def parse(payload: Any) -> list[Voice]:
         name = item.get("ShortName") if isinstance(item, dict) else None
         if not isinstance(name, str) or not name:
             continue
+        hd = "DragonHD" in name
+        label = str(item.get("LocalName") or item.get("DisplayName") or name)
         voices.append(
             Voice(
                 name=name,
-                label=str(item.get("LocalName") or item.get("DisplayName") or name),
+                label=_HD_SUFFIX.sub("", label) if hd else label,
                 locale=str(item.get("Locale") or ""),
                 locale_name=str(item.get("LocaleName") or item.get("Locale") or ""),
                 gender=str(item.get("Gender") or ""),
-                hd="DragonHD" in name,
+                hd=hd,
             )
         )
     return voices
