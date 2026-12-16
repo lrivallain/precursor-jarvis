@@ -184,7 +184,10 @@ _ASK_TIMEOUT = 150.0
 #: the page uses it to show the request as a tool card, not as the user's line.
 DELEGATED = "\n\n(Demande transmise par Jarvis, l'assistant vocal"
 _FOR_VOICE = (
-    DELEGATED + " : réponds de façon concise et factuelle, ta réponse sera résumée à l'oral.)"
+    DELEGATED + " : réponds de façon concise et factuelle, ta réponse sera résumée à l'oral."
+    " Cette concision vaut pour ton message : un canvas, une page ou un tableau "
+    "demandé est aussi complet et détaillé que la demande l'exige, avec ses liens ; "
+    "pour compléter un canvas existant, modifie-le plutôt que d'en créer un autre.)"
 )
 
 
@@ -231,7 +234,10 @@ async def _visual(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
     if not brief:
         return ToolResult("Il faut décrire le visuel.")
     ctx.spawn(draw(ctx.chat, uuid.uuid4().hex, title, brief, ctx.tell))
-    return ToolResult("Visuel en préparation, il s'affichera dans quelques secondes.")
+    return ToolResult(
+        "Visuel en préparation, il s'affichera dans quelques secondes. Ne dis pas qu'il "
+        "est prêt ni complet : dis que tu le prépares."
+    )
 
 
 async def _suggest(args: dict[str, Any], ctx: ToolContext) -> ToolResult:

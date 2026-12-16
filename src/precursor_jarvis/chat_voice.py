@@ -48,7 +48,10 @@ VOICE_HINT = (
     "\n\n(Message dicté à la voix ; ta réponse sera lue à voix haute. Réponds "
     "brièvement, en deux à quatre phrases simples, sans tableau ni liste longue : "
     "pour plusieurs éléments, dis combien il y en a et cite les deux ou trois plus "
-    "importants ; mets le détail dans un canvas si besoin.)"
+    "importants ; mets le détail dans un canvas si besoin. Cette brièveté vaut pour "
+    "ce qui est lu : un canvas, une page ou un tableau demandé est aussi complet que "
+    "la demande l'exige, et un canvas existant à compléter se modifie plutôt que de "
+    "se refaire.)"
 )
 
 

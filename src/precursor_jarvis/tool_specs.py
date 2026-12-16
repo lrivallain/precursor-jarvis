@@ -75,7 +75,7 @@ TOOLS: list[dict[str, Any]] = [
     ),
     _fn(
         "ask_precursor",
-        "Ask Precursor's own assistant, which uses the user's tool servers by itself (listed in your instructions): Microsoft 365 through WorkIQ, home automation, web search and news, GitHub and any other MCP server. Call it for anything needing live data, the outside world or an action, before ever saying you cannot. It can take up to a minute or two: say so before calling.",
+        "Ask Precursor's own assistant, which uses the user's tool servers by itself (listed in your instructions): Microsoft 365 through WorkIQ, home automation, web search and news, GitHub and any other MCP server. It also writes detailed canvases (pages, full tables with links, reports) and updates existing ones. Call it for anything needing live data, the outside world, an action or in-depth work, before ever saying you cannot. It can take up to a minute or two: say so before calling.",
         {
             "request": {
                 "type": "string",
@@ -111,7 +111,7 @@ TOOLS: list[dict[str, Any]] = [
     ),
     _fn(
         "show_visual",
-        "Show a small visual on screen next to your spoken answer (chart, comparison, timeline, key figures, diagram). Call it AFTER speaking. Use it when seeing helps: numbers, structure, options side by side. It appears a few seconds later.",
+        "Show a small, glanceable visual on screen next to your spoken answer (chart, comparison, timeline, key figures, diagram). Call it AFTER speaking. Use it when seeing helps: numbers, structure, options side by side. It appears a few seconds later and holds only what you put in the brief: it searches nothing and always makes a new visual. Never use it for a detailed page, a full list, a document or a change to an existing canvas: ask_precursor writes or updates those.",
         {
             "title": {"type": "string", "description": "A short title for the visual."},
             "brief": {
