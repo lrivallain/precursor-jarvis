@@ -126,7 +126,8 @@ export function JarvisOrb({
   caption?: string;
 }) {
   const canvas = useOrbCanvas(phase, working, levels, size, glass);
-  const action = centerAction(phase);
+  // Push to talk: the whole orb is pressed to talk; pause and stop stay below it.
+  const action = onHold ? null : centerAction(phase);
   const button = Math.round(Math.min(size * 0.5, 60));
   const clicked = (run: () => void) => () => {
     if (!ignoreClick?.()) run();
@@ -154,7 +155,9 @@ export function JarvisOrb({
         <canvas ref={canvas} className="absolute inset-0 h-full w-full" />
         {label && (
           <span
-            className={`relative text-xs font-medium tracking-wide text-muted transition-opacity duration-150 ${
+            // Inside the ring: a longer label wraps on two centred lines instead of overflowing.
+            style={{ maxWidth: Math.round(size * 0.42) }}
+            className={`relative text-balance text-center text-xs leading-tight font-medium tracking-wide text-muted transition-opacity duration-150 ${
               action ? "group-hover/orb:opacity-0" : ""
             }`}
           >
