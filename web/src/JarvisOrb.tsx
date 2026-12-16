@@ -105,6 +105,7 @@ export function JarvisOrb({
   ignoreClick,
   onHold,
   caption,
+  pinAction = false,
 }: {
   phase: Phase;
   /** A tool is running for Jarvis (Precursor at work), whatever the phase. */
@@ -124,6 +125,11 @@ export function JarvisOrb({
   onHold?: (down: boolean) => void;
   /** Replaces the phase in the middle (push to talk says how to talk). */
   caption?: string;
+  /**
+   * Keep the heart's action (pause, resume) on screen on a narrow screen, where
+   * there is no hover and the dock leaves its own button out to save width.
+   */
+  pinAction?: boolean;
 }) {
   const canvas = useOrbCanvas(phase, working, levels, size, glass);
   // Push to talk: the whole orb is pressed to talk; pause and stop stay below it.
@@ -132,6 +138,14 @@ export function JarvisOrb({
   const clicked = (run: () => void) => () => {
     if (!ignoreClick?.()) run();
   };
+  // Push to talk: while the orb is held, nothing on the page can be selected.
+  const release = useRef<(() => void) | null>(null);
+  const up = () => {
+    release.current?.();
+    release.current = null;
+    onHold?.(false);
+  };
+  useEffect(() => () => release.current?.(), []);
 
   return (
     <div style={{ width: size, height: size }} className="jarvis-orb group/orb relative shrink-0">
@@ -141,16 +155,23 @@ export function JarvisOrb({
         onPointerDown={
           onHold
             ? (e) => {
+                e.preventDefault();
                 e.currentTarget.setPointerCapture(e.pointerId);
+                release.current?.();
+                release.current = holdSelection();
                 onHold(true);
               }
             : undefined
         }
-        onPointerUp={onHold ? () => onHold(false) : undefined}
-        onPointerCancel={onHold ? () => onHold(false) : undefined}
+        onPointerUp={onHold ? up : undefined}
+        onPointerCancel={onHold ? up : undefined}
+        // A long press on a phone opens the text menu or starts a selection.
+        onContextMenu={onHold ? (e) => e.preventDefault() : undefined}
         aria-label={hint}
         data-tooltip={hint}
-        className="absolute inset-0 grid place-items-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40"
+        className={`absolute inset-0 grid place-items-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40 ${
+          onHold ? "touch-none select-none [-webkit-touch-callout:none]" : ""
+        }`}
       >
         <canvas ref={canvas} className="absolute inset-0 h-full w-full" />
         {label && (
@@ -172,7 +193,7 @@ export function JarvisOrb({
           data-tooltip={action.label}
           onClick={clicked(action.run)}
           style={{ width: button, height: button }}
-          className="absolute inset-0 m-auto grid scale-75 place-items-center rounded-full bg-white/80 text-violet-700 opacity-0 shadow-[inset_0_0_0_1px_rgb(124_58_237/0.35)] backdrop-blur-md transition duration-150 group-hover/orb:scale-100 group-hover/orb:opacity-100 focus-visible:scale-100 focus-visible:opacity-100 dark:bg-[rgb(24_26_33/0.72)] dark:text-violet-300 dark:shadow-[inset_0_0_0_1px_rgb(167_139_250/0.45)]"
+          className={`absolute inset-0 m-auto grid scale-75 place-items-center ${pinAction ? "max-sm:scale-100! max-sm:opacity-100!" : ""} rounded-full bg-white/80 text-violet-700 opacity-0 shadow-[inset_0_0_0_1px_rgb(124_58_237/0.35)] backdrop-blur-md transition duration-150 group-hover/orb:scale-100 group-hover/orb:opacity-100 focus-visible:scale-100 focus-visible:opacity-100 dark:bg-[rgb(24_26_33/0.72)] dark:text-violet-300 dark:shadow-[inset_0_0_0_1px_rgb(167_139_250/0.45)]`}
         >
           <action.Icon
             size={Math.round(button * 0.46)}
@@ -183,4 +204,18 @@ export function JarvisOrb({
       )}
     </div>
   );
+}
+
+/**
+ * Hold the page still while the orb is pressed: on a phone a long press starts
+ * a text selection that follows the finger into the answers. Returns the undo.
+ */
+function holdSelection(): () => void {
+  const style = document.documentElement.style;
+  const before = [style.userSelect, style.webkitUserSelect];
+  style.userSelect = style.webkitUserSelect = "none";
+  window.getSelection()?.removeAllRanges();
+  return () => {
+    [style.userSelect, style.webkitUserSelect] = before;
+  };
 }

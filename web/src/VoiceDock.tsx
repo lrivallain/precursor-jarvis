@@ -30,6 +30,7 @@ function DockButton({
   tone = "quiet",
   text,
   kbd,
+  onOrb = false,
 }: {
   icon: LucideIcon;
   label: string;
@@ -39,6 +40,9 @@ function DockButton({
   text?: string;
   /** A keyboard shortcut, shown in the pill. */
   kbd?: string;
+  /** Left out on a narrow screen: the orb's heart does the same there. (`!`: the host's
+   * unlayered `flex` outranks this bundle's layered utilities.) */
+  onOrb?: boolean;
 }) {
   const shape = text ? "h-9 gap-2 rounded-full pl-3 pr-3.5 text-sm font-medium" : "h-9 w-9 justify-center rounded-full";
   return (
@@ -47,7 +51,7 @@ function DockButton({
       aria-label={label}
       data-tooltip={text ? undefined : label}
       onClick={onClick}
-      className={`flex shrink-0 items-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/50 ${shape} ${TONES[tone]}`}
+      className={`flex shrink-0 items-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/50 ${shape} ${TONES[tone]} ${onOrb ? "max-sm:hidden!" : ""}`}
     >
       <Icon size={17} strokeWidth={2.2} />
       {text && <span>{text}</span>}
@@ -71,7 +75,18 @@ function orbHint(phase: Phase, holding: boolean, resume: string | null): string 
 }
 
 /** The buttons that fit the moment: the main one as a pill, the others as icons. */
-function Actions({ phase, viewing, past }: { phase: Phase; viewing: string | null; past: boolean }) {
+function Actions({
+  phase,
+  viewing,
+  past,
+  orbActs,
+}: {
+  phase: Phase;
+  viewing: string | null;
+  past: boolean;
+  /** The orb's heart interrupts, pauses and resumes (all but push to talk). */
+  orbActs: boolean;
+}) {
   // In the Jarvis section, the session opens as a chat; in a chat, in the Jarvis section.
   const inSection = useContext(InJarvisSection);
   const chat = !viewing || phase === "connecting" ? null : inSection ? (
@@ -93,12 +108,12 @@ function Actions({ phase, viewing, past }: { phase: Phase; viewing: string | nul
   return (
     <>
       {phase === "speaking" && (
-        <DockButton icon={Hand} label="Interrompre" text="Interrompre" kbd="Espace" tone="primary" onClick={() => jarvis.interrupt()} />
+        <DockButton icon={Hand} label="Interrompre" text="Interrompre" kbd="Espace" tone="primary" onOrb={orbActs} onClick={() => jarvis.interrupt()} />
       )}
       {phase === "paused" ? (
-        <DockButton icon={Play} label="Reprendre l'écoute" text="Reprendre" tone="primary" onClick={() => jarvis.setListening(true)} />
+        <DockButton icon={Play} label="Reprendre l'écoute" text="Reprendre" tone="primary" onOrb onClick={() => jarvis.setListening(true)} />
       ) : (
-        phase !== "connecting" && <DockButton icon={Pause} label="Mettre en pause" onClick={() => jarvis.setListening(false)} />
+        phase !== "connecting" && <DockButton icon={Pause} label="Mettre en pause" onOrb={orbActs} onClick={() => jarvis.setListening(false)} />
       )}
       {chat}
       <DockButton icon={PhoneOff} label="Terminer la session" tone="danger" onClick={() => jarvis.stop()} />
@@ -135,6 +150,7 @@ export function VoiceDock({ past }: { past: boolean }) {
           hint={orbHint(phase, holding, resume)}
           onClick={() => orbClick(phase, resume)}
           onHold={holding ? (down) => jarvis.talk(down) : undefined}
+          pinAction={live}
         />
         <div className="min-w-0 flex-1">
           <div className={`flex items-center gap-1.5 text-sm font-medium ${tool ? "text-violet-600 dark:text-violet-300" : "text-text"}`}>
@@ -144,7 +160,7 @@ export function VoiceDock({ past }: { past: boolean }) {
           {hint && <div className="truncate text-xs text-muted">{hint}</div>}
         </div>
         <div className="flex items-center gap-1">
-          <Actions phase={phase} viewing={liveKind === "topic" ? null : viewing} past={past} />
+          <Actions phase={phase} viewing={liveKind === "topic" ? null : viewing} past={past} orbActs={!holding} />
         </div>
         <div className="hidden h-6 w-px bg-border sm:block" />
         <ModeSwitch mode={mode} onChange={(m) => jarvis.setMode(m)} />

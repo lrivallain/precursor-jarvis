@@ -85,6 +85,7 @@ function SessionRow({
     return (
       <input
         autoFocus
+        onFocus={(e) => e.currentTarget.select()}
         value={title}
         onChange={(e) => setTitle(e.target.value)}
         onBlur={() => void save()}
@@ -105,6 +106,15 @@ function SessionRow({
         type="button"
         // A topic opens in the Topics section; a chat shows here.
         onClick={() => (session.kind === "topic" ? openConversation(host, session) : void jarvis.view(session.public_id))}
+        // A double click renames, as in the app's own lists (Jarvis's own sessions only).
+        onDoubleClick={
+          session.owned
+            ? () => {
+                setTitle(session.title);
+                setEditing(true);
+              }
+            : undefined
+        }
         className="flex min-w-0 flex-1 flex-col px-3 py-1.5 text-left"
       >
         <span className="flex items-center gap-1.5 truncate text-sm text-text">
