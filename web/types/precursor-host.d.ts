@@ -87,6 +87,10 @@ declare module "@precursor/host" {
   export interface OverlayHost {
     activeSection: string;
     openSection: (id: string) => void;
+    /** #663, newer than HOST_API_VERSION 2: call as `host.openTopic?.(…)`. By numeric id. */
+    openTopic?: (topicId: number) => void;
+    openChat?: (chatId: number) => void;
+    openAgent?: (agentId: number) => void;
   }
 
   export interface OverlayPlugin {
@@ -169,13 +173,16 @@ declare module "@precursor/host" {
   }
   export interface ComposerStripProps {
     conversation: ComposerConversation;
+    /** #663: an older host doesn't pass it. */
+    host?: OverlayHost;
   }
   /** #656: a button in the composer's toolbar, next to the microphone. */
   export interface ComposerAction {
     id: string;
     label: string;
     icon: ComponentType<{ size?: number; className?: string }>;
-    run: (conversation: ComposerConversation) => void | Promise<void>;
+    /** #663: `host` is missing on an older host. */
+    run: (conversation: ComposerConversation, host?: OverlayHost) => void | Promise<void>;
     visible?: (conversation: ComposerConversation) => boolean;
   }
   export interface ComposerPlugin {
