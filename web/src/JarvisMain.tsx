@@ -70,7 +70,9 @@ function useSessionAddress(host: SectionHost, viewing: string | null): void {
     }
     if (viewing !== fromUrl) {
       applied.current = viewing;
-      host.navigate(viewing ? [viewing] : [], undefined, { push: false });
+      // From one session to another: a history entry (back returns to it);
+      // the section's first address just gets the session shown.
+      host.navigate(viewing ? [viewing] : [], undefined, { push: fromUrl !== null });
     }
   }, [fromUrl, viewing, host]);
 }
