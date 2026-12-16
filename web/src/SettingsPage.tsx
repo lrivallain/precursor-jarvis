@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { usePluginSettings } from "@precursor/host";
 import { ChatModelField } from "./ChatModelField";
+import { Dropdown } from "./Dropdown";
 import { PLUGIN_ID } from "./ids";
 import { DEFAULT_PRELOADS, type Preload } from "./preloads";
 import { PreloadsSection } from "./PreloadsSection";
@@ -93,71 +94,54 @@ export function JarvisSettingsPage() {
         />
       </Field>
       <Field label="Stratégie de réponse" hint={STRATEGIES[value.engine]?.hint}>
-        <select className={input} aria-label="Stratégie de réponse" value={value.engine} onChange={(e) => set({ engine: e.target.value as Strategy })}>
-          {(Object.keys(STRATEGIES) as Strategy[]).map((s) => (
-            <option key={s} value={s}>
-              {STRATEGIES[s].label}
-            </option>
-          ))}
-        </select>
+        <Dropdown
+          ariaLabel="Stratégie de réponse"
+          value={value.engine}
+          onChange={(engine) => set({ engine: engine as Strategy })}
+          options={(Object.keys(STRATEGIES) as Strategy[]).map((s) => ({ value: s, label: STRATEGIES[s].label }))}
+        />
       </Field>
       <Field label="Modèle Realtime" hint="Le modèle vocal qui écoute et parle.">
-        <select className={input} aria-label="Modèle Realtime" value={value.model} onChange={(e) => set({ model: e.target.value })}>
-          {models.map((m) => (
-            <option key={m.value} value={m.value}>
-              {m.label}
-            </option>
-          ))}
-          {!models.some((m) => m.value === value.model) && <option value={value.model}>{value.model}</option>}
-        </select>
+        <Dropdown
+          ariaLabel="Modèle Realtime"
+          value={value.model}
+          onChange={(model) => set({ model })}
+          options={[
+            ...models,
+            ...(models.some((m) => m.value === value.model) ? [] : [{ value: value.model, label: value.model }]),
+          ]}
+        />
       </Field>
       <Field label="Modèle du chat" hint="Le modèle qui traite les demandes confiées au chat.">
-        <ChatModelField className={input} value={value.chat_model} onChange={(chat_model) => set({ chat_model })} />
+        <ChatModelField value={value.chat_model} onChange={(chat_model) => set({ chat_model })} />
       </Field>
       <Field label="Langue" hint="La langue dans laquelle vous parlez.">
-        <select className={input} aria-label="Langue" value={value.language} onChange={(e) => set({ language: e.target.value })}>
-          <option value="">Langue de la dictée{options?.speech_language ? ` (${options.speech_language})` : ""}</option>
-          {(options?.languages ?? []).map((l) => (
-            <option key={l.value} value={l.value}>
-              {l.label}
-            </option>
-          ))}
-          {value.language && options && !options.languages.some((l) => l.value === value.language) && (
-            <option value={value.language}>{value.language}</option>
-          )}
-        </select>
+        <Dropdown
+          ariaLabel="Langue"
+          searchable
+          value={value.language}
+          onChange={(language) => set({ language })}
+          options={[
+            { value: "", label: "Langue de la dictée", suffix: options?.speech_language || undefined },
+            ...(options?.languages ?? []),
+            ...(value.language && options && !options.languages.some((l) => l.value === value.language)
+              ? [{ value: value.language, label: value.language }]
+              : []),
+          ]}
+        />
       </Field>
       <Field label="Voix" hint={options?.problem ? `Liste des voix indisponible : ${options.problem}` : undefined}>
-        <select className={input} aria-label="Voix" value={value.voice} onChange={(e) => set({ voice: e.target.value })}>
-          {voices.some((v) => v.hd) && (
-            <optgroup label="Voix HD">
-              {voices.filter((v) => v.hd).map((v) => (
-                <option key={v.name} value={v.name}>
-                  {voiceLabel(v)}
-                </option>
-              ))}
-            </optgroup>
-          )}
-          {voices.some((v) => !v.hd) && (
-            <optgroup label="Voix standard">
-              {voices.filter((v) => !v.hd).map((v) => (
-                <option key={v.name} value={v.name}>
-                  {voiceLabel(v)}
-                </option>
-              ))}
-            </optgroup>
-          )}
-          {natives.length > 0 && (
-            <optgroup label="Voix du modèle Realtime">
-              {natives.map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </optgroup>
-          )}
-          {!knownVoice && <option value={value.voice}>{value.voice}</option>}
-        </select>
+        <Dropdown
+          ariaLabel="Voix"
+          searchable
+          value={value.voice}
+          onChange={(voice) => set({ voice })}
+          options={[
+            ...voices.map((v) => ({ value: v.name, label: voiceLabel(v), suffix: v.hd ? "HD" : undefined })),
+            ...natives.map((n) => ({ value: n, label: n, suffix: "Realtime" })),
+            ...(knownVoice ? [] : [{ value: value.voice, label: value.voice }]),
+          ]}
+        />
       </Field>
       <Field label="Silence de fin de phrase (ms)" hint="Le silence qui marque la fin de votre phrase.">
         <input

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { CalendarDays, ChevronDown, ChevronUp, FileText, ListChecks, Mail, MessagesSquare, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { Dropdown } from "./Dropdown";
 import { WHEN_LABELS, moved, newCustom, statLabel, type Preload, type PreloadKind, type PreloadWhen } from "./preloads";
 import { useDraft, usePreloadData } from "./usePreloads";
 
@@ -12,7 +13,6 @@ const ICONS: Record<PreloadKind, typeof Mail> = {
   custom: Wand2,
 };
 
-const small = "rounded-md border border-border bg-bg px-2 py-1 text-xs text-text";
 const button = "rounded-md border border-border px-3 py-1.5 text-xs text-text hover:bg-surface disabled:opacity-50";
 
 interface Props {
@@ -67,17 +67,21 @@ export function PreloadsSection({ preloads, dismissed, onChange, onDismiss }: Pr
                   {p.kind === "custom" ? (
                     <span className="text-xs text-muted">{p.server}.{p.tool}</span>
                   ) : (
-                    <select className={small} aria-label="Portée" value={p.scope} onChange={(e) => update(i, { scope: e.target.value })}>
-                      {(source?.scopes ?? []).map((s) => (
-                        <option key={s.value} value={s.value}>{s.label}</option>
-                      ))}
-                    </select>
+                    <Dropdown
+                      ariaLabel="Portée"
+                      size="sm"
+                      value={p.scope}
+                      onChange={(scope) => update(i, { scope })}
+                      options={source?.scopes ?? []}
+                    />
                   )}
-                  <select className={small} aria-label="Quand" value={p.when} onChange={(e) => update(i, { when: e.target.value as PreloadWhen })}>
-                    {(Object.keys(WHEN_LABELS) as PreloadWhen[]).map((w) => (
-                      <option key={w} value={w}>{WHEN_LABELS[w]}</option>
-                    ))}
-                  </select>
+                  <Dropdown
+                    ariaLabel="Quand"
+                    size="sm"
+                    value={p.when}
+                    onChange={(when) => update(i, { when: when as PreloadWhen })}
+                    options={(Object.keys(WHEN_LABELS) as PreloadWhen[]).map((w) => ({ value: w, label: WHEN_LABELS[w] }))}
+                  />
                 </div>
               </div>
               <span className={`text-xs whitespace-nowrap ${stat?.error ? "text-red-500" : "text-muted"}`} data-tooltip={stat?.error ?? undefined}>

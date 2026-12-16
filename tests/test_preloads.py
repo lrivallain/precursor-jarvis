@@ -42,21 +42,34 @@ def test_teams_chats_say_when_where_who_and_what() -> None:
 
 def test_tasks_flag_late_ones_and_can_keep_only_the_due() -> None:
     tasks = wrap(
-        {"title": "Relire le devis", "dueDateTime": {"dateTime": "2026-12-15T00:00:00"}},
-        {"title": "Plus tard", "dueDateTime": {"dateTime": "2026-12-20T00:00:00"}},
+        {"title": "Relire le devis", "dueDateTime": "2026-12-15T08:00:00Z", "percentComplete": 50},
+        {"title": "Plus tard", "dueDateTime": "2026-12-20T08:00:00Z"},
         {"title": "Sans date"},
+        {"title": "Fini", "percentComplete": 100},
     )
     every = format_tasks(tasks, TODAY)
     assert "Relire le devis (échéance 15/12, en retard)" in every and "Sans date" in every
+    assert "Fini" not in every
     due_only = format_tasks(tasks, TODAY, due_only=True)
     assert "Relire le devis" in due_only and "Plus tard" not in due_only
 
 
-def test_files_list_names_with_their_last_change() -> None:
-    text = format_files(
-        wrap({"name": "Plan.docx", "lastModifiedDateTime": "2026-12-14T10:00:00Z"}), TODAY
-    )
-    assert text.startswith("Fichiers récents :") and "- Plan.docx (modifié 14/12" in text
+def test_files_say_what_was_used_or_shared_and_when() -> None:
+    used = {
+        "resourceVisualization": {"title": "Plan", "type": "Word"},
+        "lastUsed": {"lastAccessedDateTime": "2026-12-14T10:00:00Z"},
+    }
+    text = format_files(wrap(used, {"resourceVisualization": {}}), TODAY)
+    assert text.startswith("Fichiers utilisés récemment :")
+    assert "- Plan (Word), ouvert 14/12" in text
+    shared = {
+        "resourceVisualization": {"title": "Budget"},
+        "lastShared": {
+            "sharedDateTime": "2026-12-15T10:00:00Z",
+            "sharedBy": {"displayName": "Sam"},
+        },
+    }
+    assert "- Budget, partagé par Sam 15/12" in format_files(wrap(shared), TODAY, shared=True)
 
 
 def test_next_meeting_skips_cancelled_free_and_past_events() -> None:

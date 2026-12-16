@@ -89,7 +89,7 @@ turn), kept ten minutes:
 
 - built in, through WorkIQ's `fetch` on Microsoft Graph: agenda (today, today
   and tomorrow, the week), unread mails (latest, important), Teams messages,
-  To Do tasks, recent or shared files;
+  Planner tasks, files used lately or shared with the user;
 - the user's own: a request in words ("the PRs waiting for my review") that the
   chat model turns once into a read-only call, tried before it is added.
 

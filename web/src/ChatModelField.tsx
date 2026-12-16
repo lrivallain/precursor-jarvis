@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Dropdown } from "./Dropdown";
 import { chatModelSpec, parseChatModel } from "./settingsChoices";
 import { useModels, useProviders } from "./useSettingsOptions";
 
@@ -6,11 +7,9 @@ import { useModels, useProviders } from "./useSettingsOptions";
 export function ChatModelField({
   value,
   onChange,
-  className,
 }: {
   value: string;
   onChange: (spec: string) => void;
-  className: string;
 }) {
   const current = parseChatModel(value);
   const [provider, setProvider] = useState(current.provider);
@@ -32,49 +31,36 @@ export function ChatModelField({
 
   return (
     <div className="flex flex-col gap-2 sm:flex-row">
-      <select className={className} aria-label="Fournisseur" value={provider} onChange={(e) => chooseProvider(e.target.value)}>
-        <option value="">Modèle par défaut de l'app</option>
-        {(providers.data ?? []).map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.label}
-          </option>
-        ))}
-        {provider && !providers.data?.some((p) => p.id === provider) && <option value={provider}>{provider}</option>}
-      </select>
+      <Dropdown
+        ariaLabel="Fournisseur"
+        value={provider}
+        onChange={chooseProvider}
+        options={[
+          { value: "", label: "Modèle par défaut de l'app" },
+          ...(providers.data ?? []).map((p) => ({ value: p.id, label: p.label })),
+          ...(provider && !providers.data?.some((p) => p.id === provider) ? [{ value: provider, label: provider }] : []),
+        ]}
+      />
       {provider && (
-        <select
-          className={className}
-          aria-label="Modèle"
+        <Dropdown
+          ariaLabel="Modèle"
+          searchable
           value={provider === current.provider ? current.model : ""}
-          onChange={(e) => chooseModel(e.target.value)}
-        >
-          <option value="" disabled>
-            {models.data ? "Choisir un modèle" : models.error ? "Liste indisponible" : "Chargement…"}
-          </option>
-          {list.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
-          {current.model && provider === current.provider && !model && models.data && (
-            <option value={current.model}>{current.model}</option>
-          )}
-        </select>
+          onChange={chooseModel}
+          options={[
+            ...(provider === current.provider && current.model ? [] : [{ value: "", label: models.data ? "Choisir un modèle" : models.error ? "Liste indisponible" : "Chargement…" }]),
+            ...list.map((m) => ({ value: m.id, label: m.name })),
+            ...(current.model && provider === current.provider && !model && models.data ? [{ value: current.model, label: current.model }] : []),
+          ]}
+        />
       )}
       {model && efforts.length > 0 && (
-        <select
-          className={className}
-          aria-label="Effort de raisonnement"
+        <Dropdown
+          ariaLabel="Effort de raisonnement"
           value={current.effort}
-          onChange={(e) => onChange(chatModelSpec({ ...current, effort: e.target.value }))}
-        >
-          <option value="">Effort auto</option>
-          {efforts.map((e) => (
-            <option key={e} value={e}>
-              Effort {e}
-            </option>
-          ))}
-        </select>
+          onChange={(effort) => onChange(chatModelSpec({ ...current, effort }))}
+          options={[{ value: "", label: "Effort auto" }, ...efforts.map((e) => ({ value: e, label: `Effort ${e}` }))]}
+        />
       )}
     </div>
   );

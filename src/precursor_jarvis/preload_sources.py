@@ -23,10 +23,14 @@ _MAIL_FIELDS = "subject,from,receivedDateTime,bodyPreview"
 
 
 def mail_path(top: int, important: bool = False) -> str:
-    only = " and importance eq 'high'" if important else ""
+    # Graph refuses to sort a filter on importance ("InefficientFilter"): those
+    # are sorted here instead (``format_mails``).
+    if important:
+        where, order = "isRead eq false and importance eq 'high'", ""
+    else:
+        where, order = "isRead eq false", "&$orderby=receivedDateTime desc"
     return (
-        f"/me/mailFolders/inbox/messages?$filter=isRead eq false{only}"
-        f"&$orderby=receivedDateTime desc&$top={top}&$select={_MAIL_FIELDS}"
+        f"/me/mailFolders/inbox/messages?$filter={where}{order}&$top={top}&$select={_MAIL_FIELDS}"
     )
 
 
@@ -108,7 +112,8 @@ def format_mails(payload: Any, today: date | None = None) -> str:
     """The unread mails, one line each: when, from whom, subject, a preview."""
     today = today or date.today()
     lines = []
-    for mail in items(payload):
+    mails = sorted(items(payload), key=lambda m: str(m.get("receivedDateTime") or ""), reverse=True)
+    for mail in mails:
         at = moment(str(mail.get("receivedDateTime") or ""))
         when = "" if at is None else (f"{at:%H:%M}" if at.date() == today else f"{at:%d/%m %H:%M}")
         sender = (mail.get("from") or {}).get("emailAddress") or {}
@@ -149,12 +154,21 @@ def format_chats(payload: Any, today: date | None = None) -> str:
     return "Derniers messages Teams :\n" + ("\n".join(lines) if lines else "- aucun")
 
 
+def _due(task: dict[str, Any]) -> datetime | None:
+    raw = task.get("dueDateTime")
+    if isinstance(raw, dict):  # To Do: {"dateTime": ..., "timeZone": "UTC"}
+        raw = str(raw.get("dateTime") or "") + "Z"
+    return moment(str(raw or "")) if raw else None
+
+
 def format_tasks(payload: Any, today: date | None = None, due_only: bool = False) -> str:
-    """The open To Do tasks, with their due dates (only the due ones if asked)."""
+    """The open Planner tasks, with their due dates (only the due ones if asked)."""
     today = today or date.today()
     lines = []
     for task in items(payload):
-        due = moment(str((task.get("dueDateTime") or {}).get("dateTime") or "") + "Z")
+        if task.get("percentComplete") == 100 or task.get("completedDateTime"):
+            continue
+        due = _due(task)
         if due_only and (due is None or due.date() > today):
             continue
         late = due is not None and due.date() < today
@@ -165,17 +179,27 @@ def format_tasks(payload: Any, today: date | None = None, due_only: bool = False
 
 
 def format_files(payload: Any, today: date | None = None, shared: bool = False) -> str:
-    """Recent files, one line each: name and when it last changed."""
+    """Files used or shared lately (Graph insights), one line each: name, kind, when."""
     today = today or date.today()
     lines = []
     for item in items(payload):
-        name = str(item.get("name") or "").strip()
+        seen = item.get("resourceVisualization") or {}
+        name = str(seen.get("title") or "").strip()
         if not name:
             continue
-        info = item.get("remoteItem") if isinstance(item.get("remoteItem"), dict) else item
-        when = _since(str((info or {}).get("lastModifiedDateTime") or ""), today)
-        lines.append(f"- {name}" + (f" (modifié {when})" if when else ""))
-    title = "Fichiers partagés avec l'utilisateur" if shared else "Fichiers récents"
+        kind = f" ({seen['type']})" if seen.get("type") else ""
+        if shared:
+            last = item.get("lastShared") or {}
+            who = ((last.get("sharedBy") or {}).get("displayName")) or ""
+            when = _since(str(last.get("sharedDateTime") or ""), today)
+            note = f" partagé{' par ' + who if who else ''}{' ' + when if when else ''}"
+        else:
+            when = _since(
+                str((item.get("lastUsed") or {}).get("lastAccessedDateTime") or ""), today
+            )
+            note = f" ouvert {when}" if when else ""
+        lines.append(f"- {name}{kind}{',' + note if note else ''}")
+    title = "Fichiers partagés avec l'utilisateur" if shared else "Fichiers utilisés récemment"
     return f"{title} :\n" + ("\n".join(lines) if lines else "- aucun")
 
 
@@ -227,19 +251,15 @@ def _chats(top: int) -> Callable[[Fetch, date], Awaitable[str]]:
 
 def _tasks(due_only: bool) -> Callable[[Fetch, date], Awaitable[str]]:
     async def read(fetch: Fetch, today: date) -> str:
-        lists = items(await fetch("/me/todo/lists"))
-        default = next((x for x in lists if x.get("wellknownListName") == "defaultList"), None)
-        if default is None:
-            return format_tasks({}, today, due_only)
-        path = f"/me/todo/lists/{default.get('id')}/tasks?$filter=status ne 'completed'&$top=30"
-        return format_tasks(await fetch(path), today, due_only)
+        # Planner: WorkIQ's policy refuses To Do (/me/todo).
+        return format_tasks(await fetch("/me/planner/tasks?$top=50"), today, due_only)
 
     return read
 
 
 def _files(shared: bool) -> Callable[[Fetch, date], Awaitable[str]]:
     async def read(fetch: Fetch, today: date) -> str:
-        path = "/me/drive/sharedWithMe?$top=10" if shared else "/me/drive/recent?$top=10"
+        path = "/me/insights/shared?$top=10" if shared else "/me/insights/used?$top=10"
         return format_files(await fetch(path), today, shared)
 
     return read
@@ -279,7 +299,7 @@ SOURCES: dict[str, Source] = {
     "files": Source(
         "Fichiers",
         {
-            "recent10": Scope("Les 10 plus récents", _files(shared=False)),
+            "recent10": Scope("Utilisés récemment", _files(shared=False)),
             "shared": Scope("Partagés avec moi", _files(shared=True)),
         },
     ),

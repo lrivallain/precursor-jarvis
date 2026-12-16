@@ -118,6 +118,29 @@ declare module "@precursor/host" {
   /** Newer than HOST_API_VERSION 2: may be missing. */
   export const ChatView: ComponentType<ChatViewProps> | undefined;
 
+  export interface SelectOption {
+    value: string;
+    label: string;
+    suffix?: ReactNode;
+    disabled?: boolean;
+  }
+
+  export interface SelectProps {
+    value: string;
+    onChange: (value: string) => void;
+    options: readonly SelectOption[];
+    disabled?: boolean;
+    ariaLabel?: string;
+    placeholder?: string;
+    size?: "sm" | "md";
+    fullWidth?: boolean;
+    searchable?: boolean;
+    align?: "left" | "right";
+  }
+
+  /** The app's dropdown; missing on a Precursor older than the preloads branch. */
+  export const Select: ComponentType<SelectProps> | undefined;
+
   /** The conversation a composer belongs to (#636). */
   export interface ComposerConversation {
     kind: "topic" | "chat";
