@@ -35,3 +35,39 @@ async def test_the_session_is_named_after_a_few_turns(monkeypatch: pytest.Monkey
     await asyncio.gather(*relay.tools.background)
     assert named == ["p1"]  # once, at the third turn
     assert told == [{"type": "jarvis.named", "public_id": "p1", "title": "Météo et réunions"}]
+
+
+async def test_the_list_mixes_jarvis_chats_and_the_users_conversations(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from datetime import UTC, datetime
+
+    from precursor_jarvis import compat
+
+    def ref(pid: str, kind: str = "chat") -> Any:
+        return NS(public_id=pid, kind=kind, id=1, title=pid, url="u")
+
+    async def owned(_s: Any, _owner: str, limit: int = 50) -> list[Any]:
+        return [
+            NS(
+                chat=ref("mine"),
+                created_at=datetime(2026, 12, 16, 9),
+                updated_at=datetime(2026, 12, 16, 9),
+            )
+        ]
+
+    async def spoke(_s: Any, _prefix: str, _limit: int) -> list[Any]:
+        at = datetime(2026, 12, 16, 10, tzinfo=UTC)
+        return [
+            NS(conversation=ref("topic", "topic"), last_activity=at),
+            NS(conversation=ref("mine"), last_activity=at),
+        ]
+
+    monkeypatch.setattr(compat, "ANY_CONVERSATION", True)
+    monkeypatch.setattr(sessions, "owned_chats", owned)
+    monkeypatch.setattr(sessions.plugin_api, "plugin_conversations", spoke, raising=False)
+    found = await sessions.listed(None, 10)  # type: ignore[arg-type]
+    assert [(i.conversation.public_id, i.owned) for i in found] == [
+        ("topic", False),
+        ("mine", True),
+    ]

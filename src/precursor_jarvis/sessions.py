@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -124,7 +124,12 @@ async def listed(session: AsyncSession, limit: int = 50) -> list[Listed]:
                 found[ref.public_id] = Listed(
                     ref, item.last_activity, item.last_activity, owned=False
                 )
-    return sorted(found.values(), key=lambda i: i.updated_at, reverse=True)[:limit]
+    return sorted(found.values(), key=lambda i: _aware(i.updated_at), reverse=True)[:limit]
+
+
+def _aware(moment: datetime) -> datetime:
+    """A chat's times are stored naive UTC; the activity list's are aware."""
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
 def title_prompt(lines: list[ChatLine]) -> str | None:
