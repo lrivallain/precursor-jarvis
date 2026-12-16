@@ -80,7 +80,10 @@ async def test_a_request_to_precursor_runs_in_jarvis_chat(monkeypatch: pytest.Mo
 
     asked: list[tuple[int, str]] = []
 
-    async def ask(chat_id: int, prompt: str, *, timeout: float) -> AssistantAnswer:
+    async def ask(
+        chat_id: int, prompt: str, *, timeout: float, kind: str | None = None
+    ) -> AssistantAnswer:
+        assert kind == "jarvis.delegated"
         asked.append((chat_id, prompt))
         return AssistantAnswer("Trois réunions demain.[^1]", awaiting_approval=len(asked) > 1)
 
