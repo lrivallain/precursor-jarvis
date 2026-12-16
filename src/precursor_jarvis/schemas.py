@@ -56,6 +56,10 @@ class JarvisOptions(BaseModel):
     problem: str | None = None
 
 
+class ListenModeIn(BaseModel):
+    listen_mode: Literal["headset", "speakers", "push_to_talk"]
+
+
 class HistoryLine(BaseModel):
     role: Literal["user", "assistant"]
     content: str

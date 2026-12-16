@@ -49,6 +49,12 @@ const session = (publicId: string) => `/api/jarvis/sessions/${encodeURIComponent
 export const jarvisApi = {
   status: () => request<JarvisStatus>("/api/jarvis/status"),
   options: () => request<JarvisOptions>("/api/jarvis/options"),
+  setListenMode: (listen_mode: ListenMode) =>
+    request<void>("/api/jarvis/listen-mode", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ listen_mode }),
+    }),
   sessions: async (): Promise<JarvisSession[]> =>
     (await request<SessionOut[]>("/api/jarvis/sessions")).map((s) => ({
       ...s.chat,

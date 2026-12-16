@@ -64,7 +64,7 @@ on Azure Voice Live.
 | Language | the Speech dictation language, picked from the languages the Speech resource's voices speak |
 | Voice | `fr-FR-Vivienne:DragonHDLatestNeural`, picked among the language's voices (and the realtime model's own voices with the realtime strategy) |
 | End-of-turn silence | 500 ms |
-| Listening mode | speakers (half-duplex); headset (voice cuts Jarvis off); push to talk (hold Space or the orb) |
+| Listening mode (picked next to the orb, live) | speakers (half-duplex); headset (voice cuts Jarvis off); push to talk (hold Space or the orb) |
 | Extra instructions | empty |
 | Assistant name | `Jarvis` (what it is called and says it is; the plugin stays "Jarvis") |
 | Response strategy | realtime; see [Engines](#engines) |

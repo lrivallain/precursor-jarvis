@@ -2,8 +2,6 @@ import type { ReactNode } from "react";
 import { usePluginSettings } from "@precursor/host";
 import { ChatModelField } from "./ChatModelField";
 import { Dropdown } from "./Dropdown";
-import { MODE_LABELS } from "./listenKeys";
-import type { ListenMode } from "./voiceSession";
 import { PLUGIN_ID } from "./ids";
 import { DEFAULT_PRELOADS, type Preload } from "./preloads";
 import { PreloadsSection } from "./PreloadsSection";
@@ -21,7 +19,6 @@ interface JarvisSettings extends Record<string, unknown> {
   engine: Strategy;
   assistant_name: string;
   chat_model: string;
-  listen_mode: ListenMode;
   preloads: Preload[];
   dismissed_suggestions: string[];
 }
@@ -35,7 +32,6 @@ const DEFAULTS: JarvisSettings = {
   engine: "realtime",
   assistant_name: "Jarvis",
   chat_model: "",
-  listen_mode: "speakers",
   preloads: DEFAULT_PRELOADS,
   dismissed_suggestions: [],
 };
@@ -145,14 +141,6 @@ export function JarvisSettingsPage() {
             ...natives.map((n) => ({ value: n, label: n, suffix: "Realtime" })),
             ...(knownVoice ? [] : [{ value: value.voice, label: value.voice }]),
           ]}
-        />
-      </Field>
-      <Field label="Mode d'écoute" hint={MODE_LABELS[value.listen_mode]?.hint}>
-        <Dropdown
-          ariaLabel="Mode d'écoute"
-          value={value.listen_mode}
-          onChange={(listen_mode) => set({ listen_mode: listen_mode as ListenMode })}
-          options={(Object.keys(MODE_LABELS) as ListenMode[]).map((m) => ({ value: m, label: MODE_LABELS[m].label }))}
         />
       </Field>
       <Field label="Silence de fin de phrase (ms)" hint="Le silence qui marque la fin de votre phrase.">

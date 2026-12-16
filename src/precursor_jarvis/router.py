@@ -30,7 +30,14 @@ from precursor.plugin_api import (
 )
 from precursor_jarvis import prefetch, sessions, voices
 from precursor_jarvis.chat_voice import ChatVoiceRelay, HybridRelay, streams_turns
-from precursor_jarvis.config import PLUGIN_ID, REALTIME_MODELS, load_settings, skipped_servers
+from precursor_jarvis.config import (
+    PLUGIN_ID,
+    REALTIME_MODELS,
+    SettingsReadOnly,
+    load_settings,
+    save_setting,
+    skipped_servers,
+)
 from precursor_jarvis.relay import Relay, voice_live_url
 from precursor_jarvis.schemas import (
     Choice,
@@ -38,6 +45,7 @@ from precursor_jarvis.schemas import (
     HistoryLine,
     JarvisOptions,
     JarvisStatus,
+    ListenModeIn,
     SessionOut,
     SessionRename,
     VoiceOut,
@@ -107,6 +115,15 @@ async def jarvis_options(session: AsyncSession = Depends(get_session)) -> Jarvis
         speech_language=language,
         problem=problem,
     )
+
+
+@router.put("/listen-mode", status_code=status.HTTP_204_NO_CONTENT)
+async def set_listen_mode(body: ListenModeIn, session: AsyncSession = Depends(get_session)) -> None:
+    """The mode picked next to the orb, kept for the next sessions."""
+    try:
+        await save_setting(session, "listen_mode", body.listen_mode)
+    except SettingsReadOnly as exc:
+        raise HTTPException(status.HTTP_501_NOT_IMPLEMENTED, "Precursor can't save it") from exc
 
 
 @router.get("/sessions", response_model=list[SessionOut])

@@ -215,3 +215,27 @@ async def test_the_old_barge_in_setting_becomes_the_headset_mode(
     assert (await config.load_settings(None)).listen_mode == "push_to_talk"  # type: ignore[arg-type]
     stored = {}
     assert (await config.load_settings(None)).listen_mode == "speakers"  # type: ignore[arg-type]
+
+
+async def test_one_setting_is_saved_without_touching_the_others(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from precursor_jarvis import config
+
+    stored: dict[str, Any] = {"voice": "fr-FR-X", "listen_mode": "speakers"}
+
+    async def read(_s: Any, _id: str) -> dict[str, Any]:
+        return dict(stored)
+
+    async def write(_s: Any, _id: str, values: dict[str, Any]) -> dict[str, Any]:
+        stored.clear()
+        stored.update(values)
+        return values
+
+    monkeypatch.setattr(config, "read_plugin_settings", read)
+    monkeypatch.setattr(config.plugin_api, "write_plugin_settings", write, raising=False)
+    await config.save_setting(None, "listen_mode", "headset")  # type: ignore[arg-type]
+    assert stored == {"voice": "fr-FR-X", "listen_mode": "headset"}
+    monkeypatch.delattr(config.plugin_api, "write_plugin_settings")
+    with pytest.raises(config.SettingsReadOnly):
+        await config.save_setting(None, "listen_mode", "speakers")  # type: ignore[arg-type]

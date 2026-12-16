@@ -18,16 +18,20 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from precursor import plugin_api
 from precursor.plugin_api import (
     call_tool,
     generate_text,
     owned_chats,
-    read_plugin_settings,
     recent_chat_messages,
     tool_servers,
 )
-from precursor_jarvis.config import PLUGIN_ID, Preload, load_settings
+from precursor_jarvis.config import (
+    PLUGIN_ID,
+    Preload,
+    SettingsReadOnly,
+    load_settings,
+    save_setting,
+)
 from precursor_jarvis.kinds import DELEGATED
 from precursor_jarvis.prefetch import custom_text, words
 from precursor_jarvis.preload_sources import SOURCES
@@ -225,11 +229,12 @@ async def suggestions(session: AsyncSession) -> list[Suggestion]:
 
 
 async def save_preloads(session: AsyncSession, preloads: list[Preload]) -> None:
-    write = getattr(plugin_api, "write_plugin_settings", None)
-    if write is None:
-        raise DraftError("Cette version de Precursor ne permet pas de changer les lectures ainsi.")
-    raw = await read_plugin_settings(session, PLUGIN_ID)
-    await write(session, PLUGIN_ID, {**raw, "preloads": [p.model_dump() for p in preloads]})
+    try:
+        await save_setting(session, "preloads", [p.model_dump() for p in preloads])
+    except SettingsReadOnly as exc:
+        raise DraftError(
+            "Cette version de Precursor ne permet pas de changer les lectures ainsi."
+        ) from exc
 
 
 def _norm(text: str) -> set[str]:

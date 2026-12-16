@@ -63,8 +63,15 @@ export class VoiceSession {
   constructor(
     private readonly handlers: VoiceSessionHandlers,
     private readonly resuming: string | null = null,
-    private readonly mode: ListenMode = "speakers",
+    private mode: ListenMode = "speakers",
   ) {
+    this.gate = new BargeGate({ ...GATE_DEFAULTS, bargeIn: mode === "headset" });
+  }
+
+  /** Switch the listening mode while live (the picker next to the orb). */
+  setMode(mode: ListenMode): void {
+    this.mode = mode;
+    this.talking = false;
     this.gate = new BargeGate({ ...GATE_DEFAULTS, bargeIn: mode === "headset" });
   }
 

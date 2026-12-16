@@ -7,6 +7,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from precursor import plugin_api
 from precursor.plugin_api import read_plugin_settings
 
 #: The entry point's name, so also the section id (the `/jarvis` route), the
@@ -126,3 +127,16 @@ async def load_settings(session: AsyncSession) -> JarvisSettings:
     if preloads is not None:
         settings.preloads = preloads
     return settings
+
+
+class SettingsReadOnly(Exception):
+    """This Precursor has no ``write_plugin_settings``: the settings page only."""
+
+
+async def save_setting(session: AsyncSession, key: str, value: Any) -> None:
+    """Change one of Jarvis's settings from the backend, keeping the others."""
+    write = getattr(plugin_api, "write_plugin_settings", None)
+    if write is None:
+        raise SettingsReadOnly
+    raw = await read_plugin_settings(session, PLUGIN_ID)
+    await write(session, PLUGIN_ID, {**raw, key: value})

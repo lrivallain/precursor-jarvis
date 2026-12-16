@@ -5,6 +5,7 @@ import type { SectionHost } from "@precursor/host";
 import { SessionControls } from "./SessionControls";
 import { EntryView } from "./Entries";
 import { JarvisOrb } from "./JarvisOrb";
+import { ModeSwitch } from "./ModeSwitch";
 import { openConversation } from "./open";
 import { TOOL_LABEL } from "./toolLabels";
 import { jarvis } from "./jarvisStore";
@@ -27,6 +28,9 @@ export function JarvisMain({ host }: { host: SectionHost }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="relative z-10 flex flex-col items-center gap-3 px-6 pt-6 pb-1">
+        <div className="absolute top-3 right-4">
+          <ModeSwitch mode={mode} onChange={(m) => jarvis.setMode(m)} />
+        </div>
         <JarvisOrb
           phase={phase}
           working={tool !== null}

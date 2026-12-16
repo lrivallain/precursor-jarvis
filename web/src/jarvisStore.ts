@@ -99,7 +99,7 @@ export class JarvisStore {
   async refresh(): Promise<void> {
     try {
       const [status, sessions] = await Promise.all([jarvisApi.status(), jarvisApi.sessions()]);
-      this.set({ status, sessions });
+      this.set({ status, sessions, ...(this.voice ? {} : { mode: status.listen_mode ?? "speakers" }) });
       if (!this.state.viewing && sessions[0]) await this.view(sessions[0].public_id);
     } catch (e) {
       this.set({ error: apiErrorMessage(e, "Jarvis is unavailable.") });
@@ -190,6 +190,14 @@ export class JarvisStore {
 
   interrupt(): void {
     this.voice?.interrupt();
+  }
+
+  /** The picker next to the orb: applies to the live session at once, and is kept. */
+  setMode(mode: ListenMode): void {
+    if (mode === this.state.mode) return;
+    this.voice?.setMode(mode);
+    this.set({ mode, talking: false });
+    void jarvisApi.setListenMode(mode).catch(() => undefined);
   }
 
   /** Push to talk: hold the microphone open (Space, or the orb held down). */
