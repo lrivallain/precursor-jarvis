@@ -14,6 +14,7 @@ session chat's approval rules.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 from dataclasses import dataclass, field
@@ -22,7 +23,7 @@ from typing import Any
 
 from precursor.plugin_api import SessionLocal, call_tool
 from precursor_jarvis.config import Preload
-from precursor_jarvis.preload_sources import DAYS, SOURCES, calendar_path, next_meeting_in
+from precursor_jarvis.preload_sources import DAYS, SOURCES, calendar_path, items, next_meeting_in
 
 logger = logging.getLogger(__name__)
 
@@ -95,10 +96,32 @@ def compose(
     return "\n".join(kept)
 
 
+def _lean(value: Any) -> Any:
+    """``value`` without Graph's metadata and ids, which only cost words."""
+    if isinstance(value, dict):
+        return {
+            k: _lean(v)
+            for k, v in value.items()
+            if not k.startswith("@")
+            and k not in ("id", "etag", "changeKey")
+            and v not in (None, "", [], {})
+        }
+    if isinstance(value, list):
+        return [_lean(v) for v in value]
+    return value
+
+
+def compact(answer: Any) -> str:
+    """A tool's answer as short lines: one per item of a Graph list, else as given."""
+    text = answer if isinstance(answer, str) else json.dumps(answer, ensure_ascii=False)
+    found = items(text)
+    if not found:
+        return " ".join(text.split())
+    return "\n".join("- " + json.dumps(_lean(item), ensure_ascii=False) for item in found)
+
+
 def custom_text(preload: Preload, answer: Any) -> str:
-    text = answer if isinstance(answer, str) else str(answer)
-    text = clip(" ".join(text.split()), CUSTOM_MAX_WORDS)
-    return f"{preload.label or preload.tool} :\n{text}"
+    return f"{preload.label or preload.tool} :\n{clip(compact(answer), CUSTOM_MAX_WORDS)}"
 
 
 @dataclass

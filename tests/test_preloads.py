@@ -184,3 +184,16 @@ async def test_voice_turns_a_known_read_on_or_off_without_a_model() -> None:
     assert "Mails non lus" in said and not current[1].enabled
     said = await tools._change_preloads("remove", "la météo", current)
     assert said.startswith("Rien de lu")
+
+
+def test_a_custom_read_keeps_one_lean_line_per_graph_item() -> None:
+    answer = json.dumps(
+        {
+            "results": [
+                {"data": {"value": [{"@odata.etag": "x", "id": "1", "subject": "Devis", "cc": []}]}}
+            ]
+        }
+    )
+    text = prefetch.custom_text(Preload(id="c", kind="custom", label="Envoyés"), answer)
+    assert text == 'Envoyés :\n- {"subject": "Devis"}'
+    assert prefetch.compact("  du   texte ") == "du texte"
