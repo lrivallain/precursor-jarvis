@@ -26,16 +26,19 @@ from typing import Any
 
 import httpx
 
+from precursor import plugin_api
 from precursor.plugin_api import (
     ConversationRef,
     PluginConversationError,
     SpeechServiceAuth,
     ask_assistant,
 )
-from precursor_jarvis import prefetch
+from precursor_jarvis import approvals, prefetch
 from precursor_jarvis.commands import detect
+from precursor_jarvis.config import PLUGIN_ID
 from precursor_jarvis.kinds import DELEGATED, HEARD
 from precursor_jarvis.relay import LISTENING, PLAYBACK, SAY, Browser, Relay, Upstream
+from precursor_jarvis.tools import ANSWERED_ALOUD
 from precursor_jarvis.tts import Sentences, synthesize
 
 logger = logging.getLogger(__name__)
@@ -136,6 +139,13 @@ class Speaker:
         await self.interrupt()
         self._turn = asyncio.create_task(self._answer(text, clock, kind, call_id, on_done))
 
+    async def resume(self, on_done: Done | None = None) -> None:
+        """The rest of a turn parked on an approval the user just answered, read out."""
+        await self.interrupt()
+        self._turn = asyncio.create_task(
+            self._answer("", _Clock(), HEARD, "", on_done, resume=True)
+        )
+
     async def interrupt(self) -> None:
         """Stop reading out, and the chat's turn if it still runs."""
         task, self._turn = self._turn, None
@@ -151,7 +161,14 @@ class Speaker:
         await self.client.aclose()
 
     async def _answer(
-        self, text: str, clock: _Clock, kind: str, call_id: str, on_done: Done | None
+        self,
+        text: str,
+        clock: _Clock,
+        kind: str,
+        call_id: str,
+        on_done: Done | None,
+        *,
+        resume: bool = False,
     ) -> None:
         clock.started = time.perf_counter()
         rid, item_id = f"cv-{uuid.uuid4().hex[:12]}", f"cv-item-{uuid.uuid4().hex[:12]}"
@@ -180,18 +197,29 @@ class Speaker:
                 if not prefetch.BRIEFING.fresh:
                     self.relay.tools.spawn(_refresh())
                 prompt = f"{text}\n\n({known})" if known else text
-                result = await ask_assistant(
-                    self.relay.chat.id,
-                    text,
-                    kind=kind,
-                    model_prompt=prompt + VOICE_HINT,
-                    on_text=on_text,
-                    servers=self.servers,
-                    timeout=ANSWER_TIMEOUT,
-                )
+                if resume:
+                    result = await plugin_api.resume_assistant(
+                        PLUGIN_ID,
+                        self.relay.chat.id,
+                        on_text=on_text,
+                        timeout=ANSWER_TIMEOUT,
+                        servers=self.servers,
+                    )
+                else:
+                    result = await ask_assistant(
+                        self.relay.chat.id,
+                        text,
+                        kind=kind,
+                        model_prompt=prompt + VOICE_HINT,
+                        on_text=on_text,
+                        servers=self.servers,
+                        timeout=ANSWER_TIMEOUT,
+                    )
                 reply = result.reply or ""
                 if result.awaiting_approval:
-                    sentences.put_nowait("Une action attend ton approbation dans la conversation.")
+                    for sentence in cut.flush():
+                        sentences.put_nowait(sentence)
+                    sentences.put_nowait(await self.relay.approval_waits())
             except (
                 PluginConversationError,
                 Exception,
@@ -386,15 +414,9 @@ class HybridRelay(Relay):
 
     async def _answered(self, reply: str) -> None:
         """Tell the realtime model what Precursor said aloud, without asking it to speak."""
-        note = (
+        await self.note(
             f"Precursor a répondu, et c'est déjà lu à voix haute à l'utilisateur : {reply[:3000]}"
         )
-        item = {
-            "type": "message",
-            "role": "system",
-            "content": [{"type": "input_text", "text": note}],
-        }
-        await self.upstream.send(json.dumps({"type": "conversation.item.create", "item": item}))
 
     async def _up(self) -> None:
         # The page's "cut Jarvis off" also stops a delegation being read out.
@@ -415,6 +437,16 @@ class HybridRelay(Relay):
                 self.echo.playback(bool(event.get("playing")))
             elif kind == LISTENING:
                 await self._set_paused(not event.get("on"))
+            elif kind == approvals.APPROVE:
+                self.tools.spawn(self.approved_from_page(event))
+
+    async def approve(self, approve: bool, note: str | None = None) -> tuple[str, bool]:
+        """Answer what waits, then read the rest of the turn out as it is written."""
+        refused = await self._decide(approve, note)
+        if refused:
+            return refused, False
+        await self.speaker.resume(on_done=self._answered)
+        return ANSWERED_ALOUD, True
 
     async def _transcribed(self, item_id: str, transcript: str) -> None:
         await super()._transcribed(item_id, transcript)

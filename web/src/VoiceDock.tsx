@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Bot, Hash, Hand, MessageSquare, MessageSquareShare, Mic, Pause, PhoneOff, Play, Plus, RotateCcw, Sparkles, type LucideIcon } from "lucide-react";
+import { Bot, Check, Hash, Hand, MessageSquare, MessageSquareShare, Mic, Pause, PhoneOff, Play, Plus, RotateCcw, ShieldQuestion, Sparkles, X, type LucideIcon } from "lucide-react";
 import { dockStatus } from "./dock";
 import { EntryView } from "./Entries";
 import { JarvisOrb } from "./JarvisOrb";
@@ -8,6 +8,7 @@ import { ModeSwitch } from "./ModeSwitch";
 import { assistantName } from "./names";
 import { stripEntries } from "./strip";
 import { TOOL_LABEL } from "./toolLabels";
+import type { ApprovalRequest } from "./transcript";
 import { useJarvis } from "./useJarvis";
 
 const KIND_ICON = { topic: Hash, chat: MessageSquare, agent: Bot } as const;
@@ -141,6 +142,7 @@ export function VoiceDock({ past }: { past: boolean }) {
         <div className="hidden h-6 w-px bg-border sm:block" />
         <ModeSwitch mode={mode} onChange={(m) => jarvis.setMode(m)} />
       </div>
+      {live && transcript.approvals.length > 0 && <ApprovalCard items={transcript.approvals} />}
       {(now.length > 0 || transcript.suggestions.length > 0 || (live && transcript.opened.length > 0)) && (
         <div className="flex flex-col gap-2 px-1 pb-1">
           {now.map((entry) => (
@@ -181,4 +183,36 @@ export function VoiceDock({ past }: { past: boolean }) {
 
 function Chips({ children }: { children: ReactNode }) {
   return <div className="flex flex-wrap gap-2 empty:hidden">{children}</div>;
+}
+
+/** What Precursor waits for the user's approval of: read out too, answered here or by voice. */
+function ApprovalCard({ items }: { items: ApprovalRequest[] }) {
+  return (
+    <div className="mx-1 mb-1 flex flex-col gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3">
+      <div className="flex items-center gap-2 text-sm font-medium text-text">
+        <ShieldQuestion size={16} className="text-amber-600 dark:text-amber-400" />
+        Precursor demande votre accord
+      </div>
+      <ul className="flex flex-col gap-1.5">
+        {items.map((item, i) => (
+          <li key={item.id ?? i} className="flex flex-col gap-0.5">
+            <span className="text-sm text-text">
+              {item.title}
+              {item.risk && (
+                <span className="ml-2 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-700 dark:text-amber-300">
+                  {item.risk}
+                </span>
+              )}
+            </span>
+            {item.reason && <span className="text-xs text-muted">{item.reason}</span>}
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap items-center gap-2">
+        <DockButton icon={Check} label="Approuver" text="Approuver" tone="primary" onClick={() => jarvis.answerApproval(true)} />
+        <DockButton icon={X} label="Refuser" text="Refuser" onClick={() => jarvis.answerApproval(false)} />
+        <span className="text-xs text-muted">ou répondez à voix haute</span>
+      </div>
+    </div>
+  );
 }

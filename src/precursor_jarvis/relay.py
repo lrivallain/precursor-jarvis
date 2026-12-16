@@ -16,10 +16,16 @@ from dataclasses import asdict
 from typing import Any, Literal, Protocol
 from urllib.parse import urlencode
 
-from precursor.plugin_api import ConversationRef, SessionLocal, append_chat_message
-from precursor_jarvis import followups
+from precursor import plugin_api
+from precursor.plugin_api import (
+    ConversationRef,
+    PluginConversationError,
+    SessionLocal,
+    append_chat_message,
+)
+from precursor_jarvis import approvals, followups
 from precursor_jarvis.commands import Command, detect
-from precursor_jarvis.config import API_VERSION
+from precursor_jarvis.config import API_VERSION, PLUGIN_ID
 from precursor_jarvis.echo import EchoGuard
 from precursor_jarvis.kinds import HEARD, VOICE
 from precursor_jarvis.tools import DISPLAY_ONLY, ToolContext, run_tool
@@ -80,6 +86,8 @@ class Relay:
         self.upstream = upstream
         self.chat = chat
         self.tools = ToolContext(chat=chat, tell=self._tell)
+        self.tools.approve = self.approve
+        self.tools.approvals = self.approvals_for_model
         # Arguments as streamed, by call id: the authoritative copy.
         self._arguments: dict[str, str] = {}
         # The user's transcription lands after Jarvis has started answering:
@@ -128,6 +136,74 @@ class Relay:
                 self.echo.playback(bool(event.get("playing")))
             elif event.get("type") == LISTENING:
                 await self._set_paused(not event.get("on"))
+            elif event.get("type") == approvals.APPROVE:
+                self.tools.spawn(self.approved_from_page(event))
+
+    # --- Approvals (#653): a delegated turn stopped on one, the user answers it.
+
+    async def show_approvals(self) -> list[Any]:
+        """The requests waiting in the session chat, shown in the page's voice dock."""
+        items = await approvals.waiting(self.chat.id)
+        await self._tell({"type": approvals.APPROVALS, "items": approvals.for_page(items)})
+        return items
+
+    async def approvals_for_model(self) -> str:
+        """For a delegation that stopped on an approval: what the realtime model says and does."""
+        items = await self.show_approvals()
+        if not items:
+            return "Une action attend l'approbation de l'utilisateur dans la conversation."
+        return f"{approvals.for_model(items)} Lis-lui d'abord ceci : « {approvals.spoken(items)} »"
+
+    async def approval_waits(self) -> str:
+        """For a delegation read out (hybrid): what to say, with the realtime model told."""
+        items = await self.show_approvals()
+        if not items:
+            return "Une action attend ton approbation dans la conversation."
+        await self.note(approvals.for_model(items))
+        return approvals.spoken(items)
+
+    async def approve(self, approve: bool, note: str | None = None) -> tuple[str, bool]:
+        """Answer what waits, then resume the turn; what to tell the model, and whether
+        the work answers aloud on its own (it doesn't here: the reply is returned)."""
+        refused = await self._decide(approve, note)
+        if refused:
+            return refused, False
+        try:
+            answer = await plugin_api.resume_assistant(PLUGIN_ID, self.chat.id, timeout=150)
+        except PluginConversationError as exc:
+            return f"La suite se poursuit dans la conversation ({exc}).", False
+        if answer.awaiting_approval:
+            return f"{answer.reply}\n{await self.approvals_for_model()}", False
+        return answer.reply or ("C'est fait." if approve else "C'est annulé."), False
+
+    async def _decide(self, approve: bool, note: str | None) -> str | None:
+        """Record the answer; why it couldn't be, if so."""
+        if not approvals.supported():
+            return "Cette version de Precursor ne permet pas de répondre d'ici : il faut valider dans la conversation."
+        try:
+            await approvals.decide_all(self.chat.id, approve, note)
+        except Exception as exc:  # already decided, the chat gone
+            return f"La réponse n'a pas pu être enregistrée : {exc}"
+        await self._tell({"type": approvals.APPROVALS, "items": []})
+        return None
+
+    async def approved_from_page(self, event: dict[str, Any]) -> None:
+        """The dock's buttons: as if the user had said it; the model then says the rest."""
+        text, quiet = await self.approve(
+            bool(event.get("approve")), str(event.get("note") or "") or None
+        )
+        if not quiet:
+            await self.note(f"Precursor a repris après la réponse de l'utilisateur : {text[:3000]}")
+            await self.upstream.send(json.dumps({"type": "response.create"}))
+
+    async def note(self, text: str) -> None:
+        """A system note in the realtime model's conversation (it isn't asked to speak)."""
+        item = {
+            "type": "message",
+            "role": "system",
+            "content": [{"type": "input_text", "text": text}],
+        }
+        await self.upstream.send(json.dumps({"type": "conversation.item.create", "item": item}))
 
     async def say(self, text: str) -> None:
         """Put the user's picked text in the conversation, as if they had said it."""

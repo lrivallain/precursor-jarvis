@@ -66,9 +66,32 @@ export interface TranscriptState {
   opened: Opened[];
   /** Ways to go on Jarvis proposed, until the user speaks or picks one. */
   suggestions: string[];
+  /** What Precursor waits for the user's approval of (read out, and in the dock). */
+  approvals: ApprovalRequest[];
 }
 
-export const EMPTY: TranscriptState = { entries: [], tool: null, opened: [], suggestions: [] };
+/** A request for the user's approval, as the voice dock shows it. */
+export interface ApprovalRequest {
+  id: number | null;
+  title: string;
+  reason: string;
+  risk: string;
+}
+
+export const EMPTY: TranscriptState = { entries: [], tool: null, opened: [], suggestions: [], approvals: [] };
+
+function approvalsOf(items: unknown): ApprovalRequest[] {
+  if (!Array.isArray(items)) return [];
+  return items
+    .filter((i): i is Record<string, unknown> => typeof i === "object" && i !== null)
+    .map((i) => ({
+      id: typeof i.id === "number" ? i.id : null,
+      title: str(i.title),
+      reason: str(i.reason),
+      risk: str(i.risk),
+    }))
+    .filter((i) => i.title);
+}
 
 type Ev = { type: string; [key: string]: unknown };
 
@@ -141,10 +164,13 @@ export function reduce(state: TranscriptState, ev: Ev): TranscriptState {
     case "input_audio_buffer.committed":
       return { ...state, entries: upsert(state.entries, `u-${str(ev.item_id)}`, "user", () => "…", true) };
     // The session ended: whatever was still running won't report back.
+    case "jarvis.approvals":
+      return { ...state, approvals: approvalsOf(ev.items) };
     case "jarvis.closed":
       return {
         ...state,
         suggestions: [],
+        approvals: [],
         tool: null,
         entries: state.entries.map((e) =>
           e.kind === "tool" && e.status === "running" ? { ...e, status: "done" as const, endedAt: Date.now(), output: "Interrompu." } : e,

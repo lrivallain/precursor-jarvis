@@ -128,6 +128,21 @@ TOOLS: list[dict[str, Any]] = [
         ["suggestions"],
     ),
     _fn(
+        "answer_approval",
+        "Give Precursor the user's answer to the approval it asked for (after you read the request out and the user said yes or no). Precursor then carries on.",
+        {
+            "approve": {
+                "type": "boolean",
+                "description": "True if the user agrees, false if they refuse.",
+            },
+            "note": {
+                "type": "string",
+                "description": "What the user added (a change to make, why they refuse); empty otherwise.",
+            },
+        },
+        ["approve"],
+    ),
+    _fn(
         "manage_preloads",
         "Change what is read ahead each time a session opens (agenda, mails, Teams, tasks, files, or anything the user names, read with a read-only tool), so it is answered at once. Ask the user to confirm before adding or removing.",
         {

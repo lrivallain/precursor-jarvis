@@ -55,6 +55,18 @@ registerSettingsPage({
 // overlay), keeps its own transcript (no ChatView) and its lines read as the
 // assistant's (no message kinds).
 host.registerOverlay?.({ id: PLUGIN_ID, Component: MiniOrb });
+// A tile in the floating quick actions (#652): talk from anywhere. A session
+// already live is shown rather than replaced.
+host.registerQuickAction?.({
+  id: PLUGIN_ID,
+  label: "Nouvelle session vocale",
+  icon: JarvisIcon,
+  colors: ["#a78bfa", "#7c3aed"],
+  run: (overlayHost) => {
+    overlayHost.openSection(PLUGIN_ID);
+    if (!jarvis.isLive) void jarvis.start(null);
+  },
+});
 /** Who said a session's lines, under the assistant's current name. */
 function registerKinds(name: string): void {
   // avatar, tone, badge and replyBadge: the bubbles' corner icon and edge (#647);

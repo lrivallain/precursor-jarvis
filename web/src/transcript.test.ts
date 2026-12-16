@@ -137,3 +137,16 @@ describe("a session that ends", () => {
     expect(state.entries.find((e) => e.kind === "tool")).toMatchObject({ status: "done", output: "Interrompu." });
   });
 });
+
+describe("approvals", () => {
+  it("shows what waits for the user's approval, until answered or the session ends", () => {
+    let state = reduce(EMPTY, {
+      type: "jarvis.approvals",
+      items: [{ id: 7, title: "Ajouter un label", reason: "écrit sur GitHub", risk: "risque faible" }, { id: 8 }],
+    });
+    expect(state.approvals).toEqual([{ id: 7, title: "Ajouter un label", reason: "écrit sur GitHub", risk: "risque faible" }]);
+    expect(reduce(state, { type: "jarvis.approvals", items: [] }).approvals).toEqual([]);
+    state = reduce(state, { type: "jarvis.closed" });
+    expect(state.approvals).toEqual([]);
+  });
+});

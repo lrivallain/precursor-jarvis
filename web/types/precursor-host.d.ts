@@ -97,6 +97,18 @@ declare module "@precursor/host" {
   /** Newer than HOST_API_VERSION 2: may be missing, read it off a namespace import. */
   export const registerOverlay: ((overlay: OverlayPlugin) => void) | undefined;
 
+  /** #652: a tile in the floating quick actions (one per plugin, keyed by its section id). */
+  export interface QuickActionPlugin {
+    id: string;
+    label: string;
+    icon: ComponentType<SectionIconProps>;
+    /** The glyph's [dark, light] shades. */
+    colors?: readonly [string, string];
+    run: (host: OverlayHost) => void | Promise<void>;
+  }
+  /** Newer than HOST_API_VERSION 2: may be missing. Returns an unregister function. */
+  export const registerQuickAction: ((action: QuickActionPlugin) => () => void) | undefined;
+
   /** How a message kind's sender is named in the chat view (#637). */
   export interface MessageKindIconProps {
     size?: number;

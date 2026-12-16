@@ -64,6 +64,11 @@ class ToolContext:
     delegate: Callable[[str, str], Coroutine[Any, Any, None]] | None = None
     #: The tool call being run (set by the relay before each call).
     call_id: str = ""
+    #: Answer the approvals waiting, then resume the turn (the relay's): what to
+    #: tell the model, and whether the work answers aloud on its own.
+    approve: Callable[[bool, str | None], Coroutine[Any, Any, tuple[str, bool]]] | None = None
+    #: A delegation stopped on an approval: what the model should say and do.
+    approvals: Callable[[], Coroutine[Any, Any, str]] | None = None
 
     def spawn(self, work: Coroutine[Any, Any, None]) -> None:
         """Run `work` after the call returns, keeping a reference until it ends."""
@@ -201,6 +206,8 @@ async def _ask(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
     except PluginConversationError as exc:
         return ToolResult(f"Precursor n'a pas pu répondre : {exc}")
     if answer.awaiting_approval:
+        if ctx.approvals is not None:
+            return ToolResult(f"{answer.reply}\n{await ctx.approvals()}".strip())
         return ToolResult(
             "Une action attend l'approbation de l'utilisateur dans le chat Jarvis, "
             "dont le lien est affiché à l'écran.",
@@ -277,6 +284,15 @@ async def _reread(preloads: list[Preload]) -> None:
     await prefetch.BRIEFING.load(preloads=preloads)
 
 
+async def _answer_approval(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
+    """The user said yes or no to what Precursor asked their approval for."""
+    if ctx.approve is None:
+        return ToolResult("Rien n'attend de réponse ici.")
+    note = str(args.get("note", "")).strip() or None
+    text, quiet = await ctx.approve(bool(args.get("approve")), note)
+    return ToolResult(text[:_MAX_CHARS], quiet=quiet)
+
+
 _HANDLERS = {
     "search_precursor": _search,
     "recent_conversations": _recent,
@@ -290,4 +306,5 @@ _HANDLERS = {
     "show_visual": _visual,
     "suggest_followups": _suggest,
     "manage_preloads": _preloads,
+    "answer_approval": _answer_approval,
 }

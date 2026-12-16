@@ -220,7 +220,13 @@ export class JarvisStore {
     void jarvisApi.setListenMode(mode).catch(() => undefined);
   }
 
-  /** Push to talk: hold the microphone open (Space, or the orb held down). */
+  /** The dock's answer to what Precursor asked approval for (the voice can answer too). */
+  answerApproval(approve: boolean): void {
+    this.voice?.send({ type: "jarvis.approval", approve });
+    this.dispatch({ type: "jarvis.approvals", items: [] });
+  }
+
+    /** Push to talk: hold the microphone open (Space, or the orb held down). */
   talk(on: boolean): void {
     if (!this.voice || this.state.talking === on) return;
     this.voice.setTalking(on);

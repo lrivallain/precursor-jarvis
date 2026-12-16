@@ -22,6 +22,14 @@ on Azure Voice Live.
   words, the actions that fit (interrupt, pause, open the session in Chats,
   end; resume or start one when idle), the listening mode, and what is being
   said or worked on. Typed text goes to Jarvis while a session is live.
+- **Approvals by voice.** When Precursor stops to ask the user's approval
+  (a gated tool, or its own `request_approval`), Jarvis reads the request out
+  ("Precursor demande ton accord pour : …, risque faible. Tu confirmes ?") and
+  the dock shows it with Approve and Refuse; a spoken yes or no
+  (`answer_approval`) or a button records it, and the rest of the turn is read
+  out as it is written. Needs a Precursor with the approvals plugin API (#653).
+- **A quick action.** "Nouvelle session vocale" in the app's floating quick
+  actions opens the section and starts talking (#652).
 - **Keeps going in the background.** Leave the Jarvis section and the
   conversation goes on: the same orb, small, which you can drag anywhere, shows
   what Jarvis is doing. Its wave follows the voice, an arc turns while Jarvis
