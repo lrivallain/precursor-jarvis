@@ -7,6 +7,7 @@ model. Before, they took one of Jarvis's chat ids, and the model was the chat's.
 
 from __future__ import annotations
 
+import inspect
 from typing import Any, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,6 +19,20 @@ from precursor.plugin_api import ConversationRef, append_chat_message
 ANY_CONVERSATION = hasattr(plugin_api, "append_message") and hasattr(
     plugin_api, "plugin_conversations"
 )
+
+
+#: ``call_tool`` takes a topic or chat and follows its approval rules (#661/#662).
+READS_IN_CONVERSATION = list(inspect.signature(plugin_api.call_tool).parameters)[1:2] == [
+    "conversation"
+]
+
+
+def reads_in(conversation: ConversationRef) -> Any:
+    """Where a direct read runs, by whose approval rules: the session's topic or chat
+    (since #662), else its chat's id (None for a topic: the last chat's rules apply)."""
+    if READS_IN_CONVERSATION:
+        return conversation
+    return chat_id_of(conversation)
 
 
 def target(conversation: ConversationRef) -> Any:

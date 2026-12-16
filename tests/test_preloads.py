@@ -121,7 +121,7 @@ async def test_briefing_reads_the_chosen_kinds_and_records_each(
         return wrap()
 
     monkeypatch.setattr(prefetch, "_fetch", fetch)
-    briefing = prefetch.Briefing(chat_id=1)
+    briefing = prefetch.Briefing(where=1)
     reads = [Preload(id="agenda", kind="agenda", scope="today"), Preload(id="mails", kind="mails")]
     text = await briefing.load(preloads=reads)
     assert "rien de prévu" in text
@@ -280,3 +280,16 @@ async def test_a_delegation_cut_off_still_closes_its_card(monkeypatch: pytest.Mo
         }
     ]
     await speaker.client.aclose()
+
+
+def test_reads_follow_the_sessions_conversation_when_precursor_can(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from precursor_jarvis import compat
+
+    topic = SimpleNamespace(kind="topic", id=9, public_id="t")
+    chat = SimpleNamespace(kind="chat", id=4, public_id="c")
+    monkeypatch.setattr(compat, "READS_IN_CONVERSATION", True)
+    assert compat.reads_in(topic) is topic
+    monkeypatch.setattr(compat, "READS_IN_CONVERSATION", False)
+    assert compat.reads_in(topic) is None and compat.reads_in(chat) == 4

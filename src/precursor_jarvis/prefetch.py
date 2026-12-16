@@ -131,7 +131,9 @@ class Briefing:
     text: str = ""
     read_at: float = 0.0
     #: The session chat whose approval rules the reads follow (the last one given).
-    chat_id: int | None = None
+    #: Whose approval rules the reads follow: the session's topic or chat (a chat's
+    #: id on an older Precursor); the last one given.
+    where: Any = None
     preloads: list[Preload] = field(default_factory=list)
     stats: dict[str, ReadStat] = field(default_factory=dict)
 
@@ -139,9 +141,9 @@ class Briefing:
     def fresh(self) -> bool:
         return bool(self.text) and time.monotonic() - self.read_at < TTL_SECONDS
 
-    async def load(self, chat_id: int | None = None, preloads: list[Preload] | None = None) -> str:
+    async def load(self, where: Any = None, preloads: list[Preload] | None = None) -> str:
         """What the reads give now (the last chat and reads given when None)."""
-        self.chat_id = chat_id if chat_id is not None else self.chat_id
+        self.where = where if where is not None else self.where
         if preloads is not None and preloads != self.preloads:
             self.preloads, self.read_at = list(preloads), 0.0
         if self.fresh:
@@ -170,7 +172,7 @@ class Briefing:
         stat = self.stats[preload.id] = ReadStat(read_at=datetime.now().astimezone().isoformat())
         started = time.perf_counter()
         try:
-            text = await read_one(preload, today, self.fetch, self.chat_id)
+            text = await read_one(preload, today, self.fetch, self.where)
         except Exception as exc:  # a server down, a sign-in needed: less read ahead, no harm
             stat.error = str(exc)[:300] or type(exc).__name__
             logger.info("Jarvis prefetch: %s not read (%s)", preload.id, stat.error)
@@ -179,17 +181,17 @@ class Briefing:
         return text
 
     async def fetch(self, path: str) -> Any:
-        return await _fetch(self.chat_id, path)
+        return await _fetch(self.where, path)
 
 
-async def read_one(preload: Preload, today: date, fetch: Any, chat_id: int | None) -> str:
+async def read_one(preload: Preload, today: date, fetch: Any, where: Any) -> str:
     """One read's text: a built-in kind through ``fetch``, a custom one by its call."""
     if preload.kind == "custom":
-        if chat_id is None:
+        if where is None:
             raise ValueError("no session chat to read for")
         async with SessionLocal() as session:
             answer = await call_tool(
-                session, chat_id, preload.server, preload.tool, preload.arguments, timeout=15
+                session, where, preload.server, preload.tool, preload.arguments, timeout=15
             )
         return custom_text(preload, answer)
     source = SOURCES[preload.kind]
@@ -197,13 +199,11 @@ async def read_one(preload: Preload, today: date, fetch: Any, chat_id: int | Non
     return await scope.read(fetch, today)
 
 
-async def _fetch(chat_id: int | None, path: str) -> Any:
-    if chat_id is None:
+async def _fetch(where: Any, path: str) -> Any:
+    if where is None:
         raise ValueError("no session chat to read for")
     async with SessionLocal() as session:
-        return await call_tool(
-            session, chat_id, SERVER, "fetch", {"entityUrls": [path]}, timeout=10
-        )
+        return await call_tool(session, where, SERVER, "fetch", {"entityUrls": [path]}, timeout=10)
 
 
 #: Shared by every session of this process.

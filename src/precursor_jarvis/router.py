@@ -202,9 +202,7 @@ async def _open_session(
         servers = await tool_servers(session)
     language = settings.language or auth.language
     # Read the agenda while Voice Live connects; a session never waits long for it.
-    reading = asyncio.create_task(
-        prefetch.BRIEFING.load(compat.chat_id_of(chat), settings.preloads)
-    )
+    reading = asyncio.create_task(prefetch.BRIEFING.load(compat.reads_in(chat), settings.preloads))
     _background.add(warming := asyncio.create_task(prefetch.warm_tools(skipped_servers(settings))))
     warming.add_done_callback(_background.discard)
     try:

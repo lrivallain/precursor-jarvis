@@ -109,7 +109,7 @@ async def measure(body: MeasureIn, session: AsyncSession = Depends(get_session))
         chat_id = await latest_chat_id(session)
     except DraftError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
-    briefing = Briefing(chat_id=chat_id)
+    briefing = Briefing(where=chat_id)
     everything = [p.model_copy(update={"when": "open"}) for p in body.preloads]
     text = await briefing.load(preloads=everything)
     return Measure(
