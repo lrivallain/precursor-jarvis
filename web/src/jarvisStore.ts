@@ -106,7 +106,9 @@ export class JarvisStore {
     try {
       const [status, sessions] = await Promise.all([jarvisApi.status(), jarvisApi.sessions()]);
       this.set({ status, sessions, ...(this.voice ? {} : { mode: status.listen_mode ?? "speakers" }) });
-      if (!this.state.viewing && sessions[0]) await this.view(sessions[0].public_id);
+      // The section shows chats; a voice session held in a topic stays in Topics.
+      const latest = sessions.find((s) => s.kind !== "topic");
+      if (!this.state.viewing && latest) await this.view(latest.public_id);
     } catch (e) {
       this.set({ error: apiErrorMessage(e, "Jarvis is unavailable.") });
     }
@@ -114,6 +116,13 @@ export class JarvisStore {
 
   /** Show a session's transcript; the live one also shows what was said since it started. */
   async view(publicId: string): Promise<void> {
+    // A session held in a topic can't show in the section's chat view: open the topic.
+    const known = this.state.sessions.find((s) => s.public_id === publicId);
+    const ref = known ?? (await jarvisApi.conversation(publicId).catch(() => null));
+    if (ref?.kind === "topic") {
+      this.open(ref);
+      return;
+    }
     if (publicId === this.state.transcriptOf) {
       this.set({ viewing: publicId, earlier: this.liveEarlier });
       return;
