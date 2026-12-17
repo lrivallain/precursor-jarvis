@@ -22,6 +22,8 @@ interface JarvisSettings extends Record<string, unknown> {
   assistant_name: string;
   /** A wake word's model key, empty when off; it names the assistant. */
   wake_word: string;
+  /** Said when the wake word wakes it; empty: a word or two of its own. */
+  greeting: string;
   chat_model: string;
   preloads: Preload[];
   dismissed_suggestions: string[];
@@ -36,6 +38,7 @@ const DEFAULTS: JarvisSettings = {
   engine: "realtime",
   assistant_name: "Jarvis",
   wake_word: "",
+  greeting: "",
   chat_model: "",
   preloads: DEFAULT_PRELOADS,
   dismissed_suggestions: [],
@@ -149,6 +152,18 @@ export function JarvisSettingsPage() {
           ]}
         />
       </Field>
+      {value.wake_word && (
+        <Field label="Message d'accueil" hint="Dit au réveil par le mot d'activation. Vide : quelques mots de l'assistant.">
+          <input
+            className={input}
+            aria-label="Message d'accueil"
+            placeholder="Oui ?"
+            maxLength={200}
+            value={value.greeting}
+            onChange={(e) => set({ greeting: e.target.value })}
+          />
+        </Field>
+      )}
       <Field label="Sons" hint="Les signaux de réveil, d'écoute, de pause et de fin.">
         <button
           type="button"

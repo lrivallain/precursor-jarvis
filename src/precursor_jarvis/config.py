@@ -96,6 +96,9 @@ class JarvisSettings(BaseModel):
     #: words only, and the word names the assistant: it overrides
     #: ``assistant_name``. Empty: off.
     wake_word: WakeWordKey = ""
+    #: What the assistant says when the wake word wakes it. Empty: a word or
+    #: two of its own ("Oui ?").
+    greeting: str = Field(default="", max_length=200)
     #: What is read ahead when a session opens, in order of priority.
     preloads: list[Preload] = Field(default_factory=default_preloads)
     #: Suggested reads the user turned down, by their request.

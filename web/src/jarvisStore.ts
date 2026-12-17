@@ -222,6 +222,17 @@ export class JarvisStore {
 
   /** Gives this window's voice session back to the others. */
   private releaseSession: (() => void) | null = null;
+  /** Woken by its name: greet as soon as the session listens. */
+  private greetWhenListening = false;
+
+  /** The wake word heard: a new session, or the paused one again, greeted either way. */
+  wake(): void {
+    const { phase } = this.state;
+    if (phase !== "idle" && phase !== "paused") return;
+    this.greetWhenListening = true;
+    if (phase === "idle") void this.start(null);
+    else this.setListening(true);
+  }
 
   get isLive(): boolean {
     return this.voice !== null;
@@ -396,7 +407,11 @@ export class JarvisStore {
     const phase = nextPhase(this.state.phase, ev);
     // Heard, not seen: a tone says it listens now (opened, or out of a pause), or is paused.
     const before = this.state.phase;
-    if (phase === "listening" && (before === "connecting" || before === "paused")) voice.chime("ready");
+    if (phase === "listening" && (before === "connecting" || before === "paused")) {
+      voice.chime("ready");
+      if (this.greetWhenListening) voice.send({ type: "jarvis.greet" });
+      this.greetWhenListening = false;
+    }
     else if (phase === "paused" && before !== "paused") voice.chime("pause");
     this.set({ phase });
     this.dispatch(ev);

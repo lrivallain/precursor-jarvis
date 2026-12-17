@@ -291,6 +291,7 @@ async def _open_session(
     # a topic's or chat's own model is never changed (#657).
     relay.model = relay.tools.model = sessions.model_selection(settings.chat_model)
     relay.name = settings.assistant_name
+    relay.greeting = settings.greeting
     return upstream, chat, relay
 
 

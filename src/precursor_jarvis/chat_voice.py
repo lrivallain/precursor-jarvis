@@ -36,7 +36,7 @@ from precursor.plugin_api import (
 from precursor_jarvis import approvals, compat, prefetch
 from precursor_jarvis.config import PLUGIN_ID
 from precursor_jarvis.kinds import DELEGATED, HEARD
-from precursor_jarvis.relay import LISTENING, PLAYBACK, SAY, Browser, Relay, Upstream
+from precursor_jarvis.relay import GREET, LISTENING, PLAYBACK, SAY, Browser, Relay, Upstream
 from precursor_jarvis.tools import ANSWERED_ALOUD
 from precursor_jarvis.tts import Sentences, synthesize
 
@@ -264,6 +264,22 @@ class Speaker:
         if on_done is not None and reply:
             await on_done(reply)
 
+    async def say_line(self, text: str) -> None:
+        """Read one fixed line out (the greeting): no chat turn behind it."""
+        rid, item_id = f"cv-{uuid.uuid4().hex[:12]}", f"cv-item-{uuid.uuid4().hex[:12]}"
+        tell = self.relay.tell
+        await tell({"type": "response.created", "response": {"id": rid}})
+        sentences: asyncio.Queue[str | None] = asyncio.Queue()
+        sentences.put_nowait(text)
+        sentences.put_nowait(None)
+        try:
+            await self._speak(sentences, rid, _Clock())
+        finally:
+            await tell(
+                {"type": "response.audio_transcript.done", "item_id": item_id, "transcript": text}
+            )
+            await tell({"type": "response.done", "response": {"id": rid, "output": []}})
+
     async def _speak(self, sentences: asyncio.Queue[str | None], rid: str, clock: _Clock) -> None:
         spoken = 0
         first = True
@@ -338,6 +354,8 @@ class ChatVoiceRelay(Relay):
                 self.echo.playback(bool(event.get("playing")))
             elif kind == LISTENING:
                 await self._set_paused(not event.get("on"))
+            elif kind == GREET:
+                await self.greet()
 
     async def handle(self, event: dict[str, Any]) -> None:
         kind = event.get("type")
@@ -348,6 +366,11 @@ class ChatVoiceRelay(Relay):
         if kind == "input_audio_buffer.speech_stopped":
             self._spoken_at = time.perf_counter()
         await super().handle(event)
+
+    async def greet(self) -> None:
+        """Woken by its name: the chat engine has no realtime model to ask, it says it."""
+        if not self.paused and not self.speaker.busy:
+            self.tools.spawn(self.speaker.say_line(self.greeting.strip() or "Oui ?"))
 
     async def _transcribed(self, item_id: str, transcript: str) -> None:
         self._awaiting.discard(item_id)
@@ -441,6 +464,8 @@ class HybridRelay(Relay):
                 self.echo.playback(bool(event.get("playing")))
             elif kind == LISTENING:
                 await self._set_paused(not event.get("on"))
+            elif kind == GREET:
+                await self.greet()
             elif kind == approvals.APPROVE:
                 self.tools.spawn(self.approved_from_page(event))
 

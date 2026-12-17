@@ -42,6 +42,22 @@ SAY = "jarvis.say"
 PLAYBACK = "jarvis.playback"
 #: The page's own event: pause or resume listening (the orb, a shortcut).
 LISTENING = "jarvis.listening"
+#: The page's own event: woken by its name, the assistant says a word or two.
+GREET = "jarvis.greet"
+#: What the realtime model is asked to say then (this response only).
+GREETING = (
+    "L'utilisateur vient de t'appeler par ton nom. Réponds seulement par deux ou "
+    "trois mots dans sa langue, comme « Oui ? » ou « Je t'écoute. », puis attends."
+)
+
+
+def greeting_instructions(greeting: str) -> str:
+    """The greeting's instructions: the user's own line word for word, else a word or two."""
+    if not greeting.strip():
+        return GREETING
+    return f"L'utilisateur vient de t'appeler par ton nom. Dis exactement, et rien d'autre : « {greeting.strip()} »"
+
+
 #: To the page: the session got its name (``public_id``, ``title``).
 NAMED = "jarvis.named"
 #: The user's turns after which the session is named from what was said.
@@ -88,6 +104,8 @@ class Relay:
         self.paused = False
         #: The assistant's name: said around a command ("Keops, stop"), it is ignored.
         self.name = ""
+        #: What it says when the wake word wakes it (a setting); empty: its own words.
+        self.greeting = ""
         self.upstream = upstream
         self.chat = chat
         self.tools = ToolContext(chat=chat, tell=self._tell)
@@ -145,6 +163,8 @@ class Relay:
                 self.echo.playback(bool(event.get("playing")))
             elif event.get("type") == LISTENING:
                 await self._set_paused(not event.get("on"))
+            elif event.get("type") == GREET:
+                await self.greet()
             elif event.get("type") == approvals.APPROVE:
                 self.tools.spawn(self.approved_from_page(event))
 
@@ -206,6 +226,13 @@ class Relay:
         if not quiet:
             await self.note(f"Precursor a repris après la réponse de l'utilisateur : {text[:3000]}")
             await self.upstream.send(json.dumps({"type": "response.create"}))
+
+    async def greet(self) -> None:
+        """Woken by its name: a word or two, so the user hears it is listening."""
+        if self.paused or self._active:
+            return
+        response = {"instructions": greeting_instructions(self.greeting)}
+        await self.upstream.send(json.dumps({"type": "response.create", "response": response}))
 
     async def note(self, text: str) -> None:
         """A system note in the realtime model's conversation (it isn't asked to speak)."""

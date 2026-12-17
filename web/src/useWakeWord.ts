@@ -18,12 +18,9 @@ export function wakeWanted(key: string, phase: Phase, visible: boolean, openElse
 /** The wake word heard: a tone at once, then a new session, or the paused one listening again. */
 export async function onWake(): Promise<void> {
   const { phase } = jarvis.getSnapshot();
-  if (phase === "paused") {
+  if (phase === "paused" || (phase === "idle" && !(await sessionOpen()))) {
     playEarcon("wake");
-    jarvis.setListening(true);
-  } else if (phase === "idle" && !(await sessionOpen())) {
-    playEarcon("wake");
-    void jarvis.start(null);
+    jarvis.wake();
   }
 }
 

@@ -390,3 +390,25 @@ async def test_a_delegation_answered_aloud_asks_for_no_new_answer(
         e["item"]["output"] for e in upstream.sent if e.get("type") == "conversation.item.create"
     ]
     assert outputs and "répondra lui-même à voix haute" in outputs[0]
+
+
+async def test_woken_by_its_name_it_says_a_word_or_two(chat: ConversationRef) -> None:
+    upstream = FakeUpstream()
+    relay = Relay(FakeBrowser([{"type": relay_module.GREET}]), upstream, chat)
+    with pytest.raises(RuntimeError):  # the fake page closes after its events
+        await relay._up()
+    response = {"instructions": relay_module.GREETING}
+    assert upstream.sent == [{"type": "response.create", "response": response}]
+
+
+async def test_no_greeting_while_paused(chat: ConversationRef) -> None:
+    upstream = FakeUpstream()
+    relay = Relay(FakeBrowser(), upstream, chat)
+    relay.paused = True
+    await relay.greet()
+    assert upstream.sent == []
+
+
+def test_the_users_greeting_is_said_word_for_word() -> None:
+    assert relay_module.greeting_instructions("") == relay_module.GREETING
+    assert "« À votre service. »" in relay_module.greeting_instructions(" À votre service. ")
