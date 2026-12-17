@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { playEarconAlone } from "./earcon";
+import { playEarcon } from "./earcon";
 import { jarvis, type Phase } from "./jarvisStore";
 import { useJarvis } from "./useJarvis";
 import { WakeDetector, type WakeState } from "./wakeWord";
@@ -19,10 +19,10 @@ export function wakeWanted(key: string, phase: Phase, visible: boolean, openElse
 export async function onWake(): Promise<void> {
   const { phase } = jarvis.getSnapshot();
   if (phase === "paused") {
-    playEarconAlone("wake");
+    playEarcon("wake");
     jarvis.setListening(true);
   } else if (phase === "idle" && !(await sessionOpen())) {
-    playEarconAlone("wake");
+    playEarcon("wake");
     void jarvis.start(null);
   }
 }

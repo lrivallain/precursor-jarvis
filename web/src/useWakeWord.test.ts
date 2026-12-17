@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("./jarvisStore", () => ({ jarvis: {} }));
 vi.mock("./useJarvis", () => ({ useJarvis: () => ({}) }));
 vi.mock("./wakeWord", () => ({ WakeDetector: class {} }));
-vi.mock("./earcon", () => ({ playEarconAlone: () => {} }));
+vi.mock("./earcon", () => ({ playEarcon: () => {} }));
 
 const { wakeWanted } = await import("./useWakeWord");
 

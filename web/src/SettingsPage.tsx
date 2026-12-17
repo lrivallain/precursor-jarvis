@@ -8,6 +8,7 @@ import { DEFAULT_PRELOADS, type Preload } from "./preloads";
 import { PreloadsSection } from "./PreloadsSection";
 import { fittingVoice, voiceLabel, voicesFor } from "./settingsChoices";
 import { useJarvisOptions } from "./useSettingsOptions";
+import { setToneTunerOpen } from "./ToneTuner";
 
 type Strategy = "realtime" | "hybrid" | "chat";
 
@@ -147,6 +148,15 @@ export function JarvisSettingsPage() {
             ...wakeWords.map((w) => ({ value: w.value, label: `« ${w.phrase} »` })),
           ]}
         />
+      </Field>
+      <Field label="Sons" hint="Les signaux de réveil, d'écoute, de pause et de fin.">
+        <button
+          type="button"
+          onClick={() => setToneTunerOpen(true)}
+          className="self-start rounded-md border border-border px-3 py-1.5 text-sm text-text hover:bg-violet-500/10"
+        >
+          Régler le volume…
+        </button>
       </Field>
       <Field label="Stratégie de réponse" hint={STRATEGIES[value.engine]?.hint}>
         <Dropdown

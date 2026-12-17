@@ -193,14 +193,10 @@ export class VoiceSession {
     this.mic = null;
   }
 
-  /** A short tone in the session's output: it listens now (opened, or resumed). */
+  /** A short tone: the microphone sends silence while it plays, it isn't the user. */
   chime(kind: Earcon): void {
-    if (!this.ctx) return;
-    // Straight to the speakers, not through the echo-cancelled loopback: that
-    // one drops its first moments right after it connects, which is when a
-    // session's tone plays. The microphone sends silence meanwhile instead.
-    playEarcon(this.ctx, this.ctx.destination, kind);
-    this.quietUntil = performance.now() + earconMs(kind) + 200;
+    playEarcon(kind);
+    this.quietUntil = performance.now() + earconMs(kind) + 250;
   }
 
   /** Stop Jarvis's audio without asking the service to cancel (it already did). */

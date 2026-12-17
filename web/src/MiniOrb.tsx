@@ -8,6 +8,7 @@ import { TOOL_LABEL } from "./toolLabels";
 import { assistantName } from "./names";
 import { useJarvis } from "./useJarvis";
 import { useWakeWord } from "./useWakeWord";
+import { ToneTuner } from "./ToneTuner";
 
 const SIZE = 56;
 
@@ -17,7 +18,17 @@ const SIZE = 56;
  * where), starting left of the app's quick actions button. Its heart holds the
  * action on hover; a click elsewhere on it goes back to the Jarvis section.
  */
+/** Jarvis's one overlay (a plugin has one): the mini orb, and the tones' tuner when open. */
 export function MiniOrb({ host }: { host: OverlayHost }) {
+  return (
+    <>
+      <ToneTuner />
+      <FloatingOrb host={host} />
+    </>
+  );
+}
+
+function FloatingOrb({ host }: { host: OverlayHost }) {
   const { phase, live, transcript, status: jarvisStatus } = useJarvis();
   // Mounted app-wide: lets the store open the Jarvis section from anywhere.
   useEffect(() => {

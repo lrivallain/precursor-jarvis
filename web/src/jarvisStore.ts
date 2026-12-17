@@ -17,6 +17,7 @@ import { EMPTY, historyEntries, reduce, type Entry, type Opened, type Transcript
 import { isTyping, spaceAction } from "./listenKeys";
 import { VoiceSession, type ListenMode, type VoiceEvent } from "./voiceSession";
 import { takeSession } from "./windowLocks";
+import { playEarcon } from "./earcon";
 
 export type Phase = "idle" | "connecting" | "listening" | "hearing" | "thinking" | "speaking" | "paused";
 
@@ -194,6 +195,7 @@ export class JarvisStore {
           this.voice = null;
           this.releaseSession?.();
           this.releaseSession = null;
+          if (this.state.phase !== "connecting") playEarcon("end");
           this.unbindKeys();
           this.set({
             phase: "idle",
@@ -392,8 +394,10 @@ export class JarvisStore {
     // A few turns in, the session got a name from what was said.
     if (ev.type === "jarvis.named") void this.reloadSessions();
     const phase = nextPhase(this.state.phase, ev);
-    // Heard, not seen: a tone says it listens now (opened, or out of a pause).
-    if (phase === "listening" && (this.state.phase === "connecting" || this.state.phase === "paused")) voice.chime("ready");
+    // Heard, not seen: a tone says it listens now (opened, or out of a pause), or is paused.
+    const before = this.state.phase;
+    if (phase === "listening" && (before === "connecting" || before === "paused")) voice.chime("ready");
+    else if (phase === "paused" && before !== "paused") voice.chime("pause");
     this.set({ phase });
     this.dispatch(ev);
   }
