@@ -180,8 +180,9 @@ export function JarvisSettingsPage() {
           </label>
           <button
             type="button"
+            disabled={!value.tones}
             onClick={() => setToneTunerOpen(true)}
-            className="rounded-md border border-border px-3 py-1.5 text-sm text-text hover:bg-violet-500/10"
+            className="rounded-md border border-border px-3 py-1.5 text-sm text-text hover:bg-violet-500/10 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
           >
             Régler le volume…
           </button>
