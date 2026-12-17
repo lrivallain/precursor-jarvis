@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Volume2, X } from "lucide-react";
-import { EARCONS, playEarcon, setToneVolume, toneContext, toneVolume } from "./earcon";
+import { EARCONS, lastToneResult, playEarcon, setToneVolume, toneVolume } from "./earcon";
 
 const OPEN_KEY = "precursor.jarvis.toneTuner";
 const listeners = new Set<() => void>();
@@ -18,7 +18,7 @@ export function setToneTunerOpen(open: boolean): void {
 
 /**
  * A small floating panel to set the tones' volume by ear: a slider, each tone
- * to play, and the audio state (a "suspended" context plays nothing).
+ * to play, and how the last one went (the browser may refuse to play it).
  */
 export function ToneTuner() {
   const open = useSyncExternalStore(subscribe, () => localStorage.getItem(OPEN_KEY) === "1");
@@ -26,7 +26,7 @@ export function ToneTuner() {
   const [state, setState] = useState("—");
   useEffect(() => {
     if (!open) return;
-    const timer = window.setInterval(() => setState(toneContext()?.state ?? "pas encore créé"), 500);
+    const timer = window.setInterval(() => setState(lastToneResult()), 500);
     return () => window.clearInterval(timer);
   }, [open]);
   if (!open) return null;
@@ -75,7 +75,7 @@ export function ToneTuner() {
           </button>
         ))}
       </div>
-      <div className="mt-2 text-xs text-muted">Audio : {state}</div>
+      <div className="mt-2 text-xs text-muted">Dernier son : {state}</div>
     </div>
   );
 }
