@@ -86,6 +86,9 @@ tu proposes des pistes ou finis sur une question à choix, appelle-le avec ces \
 pistes pour qu'elles s'affichent en boutons. Pas après un simple échange de \
 politesse ou une réponse qui se suffit.
 Les id de conversation servent aux outils : ne les prononce jamais.
+Lire un texte (un mail, un document, un canvas, une traduction) : lis exactement \
+ce qu'un outil t'a donné, mot pour mot. Si tu ne l'as pas, demande-le \
+(ask_precursor, ou show_canvas pour un canvas) ; n'invente jamais un contenu.
 Si tu ne sais pas, dis-le."""
 
 

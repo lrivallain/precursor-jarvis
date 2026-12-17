@@ -7,6 +7,16 @@ the project uses CalVer (`YYYY.M.MICRO`; see [Development](docs/development.md#r
 
 ## [Unreleased]
 
+## [2026.12.1] - 2026-12-17
+
+### Fixed
+
+- Asked to read or translate a text (a mail…), Precursor put it in a canvas and
+  the assistant, which never saw the canvas, read out a text it made up. A text
+  to read now comes in Precursor's reply, the words of any canvas a reply or
+  `show_canvas` shows go to the voice model, and it is told to read texts word
+  for word and never make one up.
+
 ## [2026.12.0] - 2026-12-17
 
 First public release.
@@ -23,5 +33,6 @@ First public release.
 - Wake word in the browser (openWakeWord), greeting, tones with a volume tuner.
 - Floating orb, quick action, composer button, one session across windows.
 
-[Unreleased]: https://github.com/lrivallain/precursor-jarvis/compare/v2026.12.0...HEAD
+[Unreleased]: https://github.com/lrivallain/precursor-jarvis/compare/v2026.12.1...HEAD
+[2026.12.1]: https://github.com/lrivallain/precursor-jarvis/compare/v2026.12.0...v2026.12.1
 [2026.12.0]: https://github.com/lrivallain/precursor-jarvis/releases/tag/v2026.12.0

@@ -19,7 +19,7 @@ from precursor.plugin_api import (
     get_canvas,
     read_live_session,
 )
-from precursor_jarvis import compat
+from precursor_jarvis import canvas_reading, compat
 from precursor_jarvis.kinds import VOICE
 
 if TYPE_CHECKING:
@@ -72,8 +72,10 @@ async def show_canvas(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
         }
     )
     more = "".join(f"\n- autre canvas possible : « {o.title} » ({o.url})" for o in others)
+    words = await canvas_reading.canvas_words(f"```canvas\n{entry.fence}\n```", 5000)
     return _result(
         f"Canvas « {entry.title} »{where} affiché à l'écran et ajouté à la session.{more}"
+        + (f"\n\n{words}" if words else "")
     )
 
 

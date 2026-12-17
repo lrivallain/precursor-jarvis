@@ -22,7 +22,7 @@ from precursor.plugin_api import (
     send_to_conversation,
     start_conversation,
 )
-from precursor_jarvis import compat, prefetch
+from precursor_jarvis import canvas_reading, compat, prefetch
 from precursor_jarvis.config import Preload, load_settings
 from precursor_jarvis.kinds import DELEGATED as DELEGATED_KIND
 from precursor_jarvis.preload_drafts import (
@@ -185,9 +185,11 @@ _ASK_TIMEOUT = 150.0
 DELEGATED = "\n\n(Demande transmise par Jarvis, l'assistant vocal"
 _FOR_VOICE = (
     DELEGATED + " : réponds de façon concise et factuelle, ta réponse sera résumée à l'oral."
-    " Cette concision vaut pour ton message : un canvas, une page ou un tableau "
-    "demandé est aussi complet et détaillé que la demande l'exige, avec ses liens ; "
-    "pour compléter un canvas existant, modifie-le plutôt que d'en créer un autre.)"
+    " Cette concision vaut pour ton message, sauf pour un texte à lire, traduire ou "
+    "résumer : mets-le en entier dans ton message, c'est lui qui sera lu. Un canvas "
+    "seulement si on le demande, ou pour une page, un tableau ou un document long : "
+    "alors aussi complet que la demande l'exige, avec ses liens ; pour compléter un "
+    "canvas existant, modifie-le plutôt que d'en créer un autre.)"
 )
 
 
@@ -224,8 +226,12 @@ async def _ask(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
             "dont le lien est affiché à l'écran.",
             opened=ctx.chat,
         )
-    reply = _FOOTNOTE.sub("", answer.reply).strip() or "Precursor n'a rien répondu."
-    return ToolResult(reply[:_MAX_CHARS])
+    reply = _FOOTNOTE.sub("", answer.reply).strip()
+    spoken = canvas_reading.without_fences(reply)[:_MAX_CHARS] or "Precursor n'a rien répondu."
+    # A canvas is a file beside the reply: its words go along, or asked to read
+    # it the voice model would have nothing to read and make a text up.
+    words = await canvas_reading.canvas_words(reply, _MAX_CHARS - len(spoken))
+    return ToolResult(f"{spoken}\n\n{words}".strip() if words else spoken)
 
 
 async def _visual(args: dict[str, Any], ctx: ToolContext) -> ToolResult:

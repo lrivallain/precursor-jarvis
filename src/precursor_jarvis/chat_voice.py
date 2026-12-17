@@ -33,7 +33,7 @@ from precursor.plugin_api import (
     SpeechServiceAuth,
     ask_assistant,
 )
-from precursor_jarvis import approvals, compat, prefetch
+from precursor_jarvis import approvals, canvas_reading, compat, prefetch
 from precursor_jarvis.config import PLUGIN_ID
 from precursor_jarvis.kinds import DELEGATED, HEARD
 from precursor_jarvis.relay import GREET, LISTENING, PLAYBACK, SAY, Browser, Relay, Upstream
@@ -47,10 +47,10 @@ VOICE_HINT = (
     "\n\n(Message dicté à la voix ; ta réponse sera lue à voix haute. Réponds "
     "brièvement, en deux à quatre phrases simples, sans tableau ni liste longue : "
     "pour plusieurs éléments, dis combien il y en a et cite les deux ou trois plus "
-    "importants ; mets le détail dans un canvas si besoin. Cette brièveté vaut pour "
-    "ce qui est lu : un canvas, une page ou un tableau demandé est aussi complet que "
-    "la demande l'exige, et un canvas existant à compléter se modifie plutôt que de "
-    "se refaire.)"
+    "importants. Un texte à lire, traduire ou résumer va en entier dans ta réponse : "
+    "c'est lui qui sera lu. Un canvas seulement si on le demande, ou pour une page, "
+    "un tableau ou un document long : alors aussi complet que la demande l'exige, "
+    "et un canvas existant à compléter se modifie plutôt que de se refaire.)"
 )
 
 
@@ -440,9 +440,16 @@ class HybridRelay(Relay):
         )
 
     async def _answered(self, reply: str) -> None:
-        """Tell the realtime model what Precursor said aloud, without asking it to speak."""
+        """Tell the realtime model what Precursor said aloud, without asking it to speak.
+
+        With the words of the canvases it showed: asked later to read one, the
+        realtime model reads them instead of making a text up.
+        """
+        said = canvas_reading.without_fences(reply)[:3000]
+        words = await canvas_reading.canvas_words(reply, 4000)
         await self.note(
-            f"Precursor a répondu, et c'est déjà lu à voix haute à l'utilisateur : {reply[:3000]}"
+            f"Precursor a répondu, et c'est déjà lu à voix haute à l'utilisateur : {said}"
+            + (f"\n\n{words}" if words else "")
         )
 
     async def _up(self) -> None:
