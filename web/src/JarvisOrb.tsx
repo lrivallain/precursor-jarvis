@@ -13,14 +13,14 @@ export const PHASE_LABEL: Record<Phase, string> = {
   paused: "En pause",
 };
 
-interface Action {
+export interface OrbAction {
   label: string;
   Icon: LucideIcon;
   run: () => void;
 }
 
 /** The one thing worth doing right now, shown in the orb's heart on hover. */
-export function centerAction(phase: Phase): Action | null {
+export function centerAction(phase: Phase): OrbAction | null {
   switch (phase) {
     case "speaking":
       return { label: "Couper la parole", Icon: VolumeX, run: () => jarvis.interrupt() };
@@ -108,6 +108,7 @@ export function JarvisOrb({
   caption,
   pinAction = false,
   watching = false,
+  heart,
 }: {
   phase: Phase;
   /** A tool is running for Jarvis (Precursor at work), whatever the phase. */
@@ -134,10 +135,12 @@ export function JarvisOrb({
   pinAction?: boolean;
   /** The wake word is listened for: idle or paused, the orb keeps a calm wave. */
   watching?: boolean;
+  /** The action in the heart, instead of the phase's (null: none). */
+  heart?: OrbAction | null;
 }) {
   const canvas = useOrbCanvas(phase, working, watching, levels, size, glass);
   // Push to talk: the whole orb is pressed to talk; pause and stop stay below it.
-  const action = onHold ? null : centerAction(phase);
+  const action = heart !== undefined ? heart : onHold ? null : centerAction(phase);
   const button = Math.round(Math.min(size * 0.5, 60));
   const clicked = (run: () => void) => () => {
     if (!ignoreClick?.()) run();
