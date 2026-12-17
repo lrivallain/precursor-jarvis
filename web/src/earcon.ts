@@ -103,6 +103,12 @@ function urlOf(kind: Earcon): string {
   return url;
 }
 
+// The "Sons" setting: off, no tone plays (but the tuner's own buttons).
+let enabled = true;
+export function setTonesEnabled(on: boolean): void {
+  enabled = on;
+}
+
 /** How the last tone went, for the tuner: "joué", or why not. */
 let last = "aucun son joué";
 export function lastToneResult(): string {
@@ -115,7 +121,11 @@ export function lastToneResult(): string {
  * media elsewhere (Remote Desktop's multimedia redirection), and the tone
  * would play on the remote machine.
  */
-export function playEarcon(kind: Earcon, volume = toneVolume()): void {
+export function playEarcon(kind: Earcon, volume = toneVolume(), force = false): void {
+  if (!enabled && !force) {
+    last = "sons désactivés dans les réglages";
+    return;
+  }
   try {
     const audio = new Audio(urlOf(kind));
     audio.volume = Math.min(1, Math.max(0, volume / 0.9));

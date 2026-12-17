@@ -17,7 +17,7 @@ import { EMPTY, historyEntries, reduce, type Entry, type Opened, type Transcript
 import { isTyping, spaceAction } from "./listenKeys";
 import { VoiceSession, type ListenMode, type VoiceEvent } from "./voiceSession";
 import { takeSession } from "./windowLocks";
-import { playEarcon } from "./earcon";
+import { playEarcon, setTonesEnabled } from "./earcon";
 
 export type Phase = "idle" | "connecting" | "listening" | "hearing" | "thinking" | "speaking" | "paused";
 
@@ -107,12 +107,16 @@ export class JarvisStore {
   /** Re-read the status alone, e.g. after the settings changed the assistant's name. */
   async refreshStatus(): Promise<void> {
     const status = await jarvisApi.status().catch(() => null);
-    if (status) this.set({ status });
+    if (status) {
+      setTonesEnabled(status.tones !== false);
+      this.set({ status });
+    }
   }
 
   async refresh(): Promise<void> {
     try {
       const [status, sessions] = await Promise.all([jarvisApi.status(), jarvisApi.sessions()]);
+      setTonesEnabled(status.tones !== false);
       this.set({ status, sessions, ...(this.voice ? {} : { mode: status.listen_mode ?? "speakers" }) });
       // The section shows chats; a voice session held in a topic stays in Topics.
       const latest = sessions.find((s) => s.kind !== "topic");

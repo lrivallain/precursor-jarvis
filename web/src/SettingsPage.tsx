@@ -24,6 +24,8 @@ interface JarvisSettings extends Record<string, unknown> {
   wake_word: string;
   /** Said when the wake word wakes it; empty: a word or two of its own. */
   greeting: string;
+  /** Tones when it wakes, listens, pauses and ends. */
+  tones: boolean;
   chat_model: string;
   preloads: Preload[];
   dismissed_suggestions: string[];
@@ -39,6 +41,7 @@ const DEFAULTS: JarvisSettings = {
   assistant_name: "Jarvis",
   wake_word: "",
   greeting: "",
+  tones: true,
   chat_model: "",
   preloads: DEFAULT_PRELOADS,
   dismissed_suggestions: [],
@@ -165,13 +168,24 @@ export function JarvisSettingsPage() {
         </Field>
       )}
       <Field label="Sons" hint="Les signaux de réveil, d'écoute, de pause et de fin.">
-        <button
-          type="button"
-          onClick={() => setToneTunerOpen(true)}
-          className="self-start rounded-md border border-border px-3 py-1.5 text-sm text-text hover:bg-violet-500/10"
-        >
-          Régler le volume…
-        </button>
+        <div className="flex flex-wrap items-center gap-4">
+          <label className="flex items-center gap-2 text-sm text-text">
+            <input
+              type="checkbox"
+              checked={value.tones}
+              onChange={(e) => set({ tones: e.target.checked })}
+              className="accent-violet-600"
+            />
+            Activer les sons
+          </label>
+          <button
+            type="button"
+            onClick={() => setToneTunerOpen(true)}
+            className="rounded-md border border-border px-3 py-1.5 text-sm text-text hover:bg-violet-500/10"
+          >
+            Régler le volume…
+          </button>
+        </div>
       </Field>
       <Field label="Stratégie de réponse" hint={STRATEGIES[value.engine]?.hint}>
         <Dropdown

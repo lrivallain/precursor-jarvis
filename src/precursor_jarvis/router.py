@@ -94,6 +94,7 @@ async def jarvis_status(session: AsyncSession = Depends(get_session)) -> JarvisS
         listen_mode=settings.listen_mode,
         wake_word=settings.wake_word,
         wake_phrase=WAKE_WORDS[settings.wake_word].phrase if settings.wake_word else "",
+        tones=settings.tones,
     )
 
 

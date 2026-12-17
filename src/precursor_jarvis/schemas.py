@@ -31,6 +31,8 @@ class JarvisStatus(BaseModel):
     wake_word: str = ""
     #: What the user says to wake the assistant ("Hey Jarvis"), empty when off.
     wake_phrase: str = ""
+    #: Whether the page plays its tones (``config.JarvisSettings.tones``).
+    tones: bool = True
 
 
 class Choice(BaseModel):

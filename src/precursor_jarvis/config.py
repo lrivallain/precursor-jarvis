@@ -99,6 +99,8 @@ class JarvisSettings(BaseModel):
     #: What the assistant says when the wake word wakes it. Empty: a word or
     #: two of its own ("Oui ?").
     greeting: str = Field(default="", max_length=200)
+    #: Short tones when it wakes, listens, pauses and ends a session.
+    tones: bool = True
     #: What is read ahead when a session opens, in order of priority.
     preloads: list[Preload] = Field(default_factory=default_preloads)
     #: Suggested reads the user turned down, by their request.

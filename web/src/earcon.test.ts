@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EARCONS, earconMs, earconSamples, wavBytes } from "./earcon";
+import { EARCONS, earconMs, earconSamples, lastToneResult, playEarcon, setTonesEnabled, wavBytes } from "./earcon";
 
 describe("earcon", () => {
   it("is short, at the given volume, and starts and ends at silence (no click)", () => {
@@ -28,5 +28,12 @@ describe("earcon", () => {
     expect(view.getUint32(24, true)).toBe(24000);
     expect(view.getUint16(34, true)).toBe(16);
     expect(view.getUint32(40, true)).toBe(wav.length - 44);
+  });
+
+  it("plays nothing when the setting turns tones off", () => {
+    setTonesEnabled(false);
+    playEarcon("ready");
+    expect(lastToneResult()).toBe("sons désactivés dans les réglages");
+    setTonesEnabled(true);
   });
 });

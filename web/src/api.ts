@@ -17,6 +17,8 @@ export interface JarvisStatus {
   wake_word?: string;
   /** What the user says to wake the assistant ("Hey Jarvis"). */
   wake_phrase?: string;
+  /** Whether tones play (absent on an older plugin backend: yes). */
+  tones?: boolean;
 }
 
 /** A wake word with a pretrained model: it names the assistant. */

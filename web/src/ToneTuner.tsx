@@ -58,7 +58,7 @@ export function ToneTuner() {
             setVolume(v);
             setToneVolume(v);
           }}
-          onPointerUp={() => playEarcon("ready", volume)}
+          onPointerUp={() => playEarcon("ready", volume, true)}
           className="flex-1 accent-violet-600"
         />
         <span className="w-10 text-right tabular-nums">{volume.toFixed(2)}</span>
@@ -68,7 +68,7 @@ export function ToneTuner() {
           <button
             key={kind}
             type="button"
-            onClick={() => playEarcon(kind, volume)}
+            onClick={() => playEarcon(kind, volume, true)}
             className="rounded-full border border-border px-2.5 py-1 text-xs hover:bg-violet-500/10"
           >
             {label}
