@@ -9,6 +9,7 @@
 
 import { BargeGate, GATE_DEFAULTS } from "./bargeGate";
 import { echoCancelledOutput, type Output } from "./loopback";
+import { earconMs, playEarcon, type Earcon } from "./earcon";
 import { CAPTURE_WORKLET, SAMPLE_RATE, fromBase64, pcm16ToFloat, toBase64 } from "./pcm";
 
 export type VoiceEvent = { type: string; [key: string]: unknown };
@@ -46,6 +47,8 @@ export class VoiceSession {
   private source: MediaStreamAudioSourceNode | null = null;
   /** Paused: the microphone is released (the browser shows it off), nothing is sent. */
   private muted = false;
+  /** While a tone plays, the microphone sends silence: it isn't the user speaking. */
+  private quietUntil = 0;
   private node: AudioWorkletNode | null = null;
   private output: Output | null = null;
   private outBus: GainNode | null = null;
@@ -110,7 +113,7 @@ export class VoiceSession {
       // While Jarvis is heard (and its tail), the gate decides what gets through.
       const latencyMs = ((ctx.outputLatency || 0) + (ctx.baseLatency || 0)) * 1000;
       const played = this.rawRms(this.outLevel);
-      const captured = new Int16Array(e.data);
+      const captured = performance.now() < this.quietUntil ? new Int16Array(e.data.byteLength / 2) : new Int16Array(e.data);
       // Push to talk: only what is said while held; the silence after ends the turn.
       const frames =
         this.mode === "push_to_talk"
@@ -188,6 +191,13 @@ export class VoiceSession {
     this.source = null;
     this.mic?.getTracks().forEach((t) => t.stop());
     this.mic = null;
+  }
+
+  /** A short tone in the session's output: it listens now (opened, or resumed). */
+  chime(kind: Earcon): void {
+    if (!this.ctx) return;
+    playEarcon(this.ctx, this.outBus ?? this.ctx.destination, kind);
+    this.quietUntil = performance.now() + earconMs(kind) + 200;
   }
 
   /** Stop Jarvis's audio without asking the service to cancel (it already did). */

@@ -57,7 +57,7 @@ const STRATEGIES: Record<Strategy, { label: string; hint: string }> = {
 
 const input = "w-full rounded-md border border-border bg-bg px-3 py-2 text-sm text-text";
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
       <span className="text-sm font-medium text-text">{label}</span>
@@ -120,7 +120,20 @@ export function JarvisSettingsPage() {
       </Field>
       <Field
         label="Mot d'activation"
-        hint="Dit hors session (ou en pause), il démarre une session (ou la reprend). Il est écouté dans la page seulement : rien ne part avant lui. Seuls quelques mots ont un modèle (openWakeWord, en anglais) et le mot choisi donne son nom à l'assistant. Environ 16 Mo téléchargés au premier usage."
+        hint={
+          <>
+            Démarre ou reprend une session, entendu dans la page seulement. Le mot nomme l'assistant. Modèles{" "}
+            <a
+              href="https://github.com/dscripka/openWakeWord"
+              target="_blank"
+              rel="noreferrer"
+              className="text-violet-600 underline hover:no-underline dark:text-violet-300"
+            >
+              openWakeWord
+            </a>
+            , 16 Mo au premier usage.
+          </>
+        }
       >
         <Dropdown
           ariaLabel="Mot d'activation"

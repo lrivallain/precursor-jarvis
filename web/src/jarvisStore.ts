@@ -16,6 +16,7 @@ import { openConversation } from "./open";
 import { EMPTY, historyEntries, reduce, type Entry, type Opened, type TranscriptState } from "./transcript";
 import { isTyping, spaceAction } from "./listenKeys";
 import { VoiceSession, type ListenMode, type VoiceEvent } from "./voiceSession";
+import { takeSession } from "./windowLocks";
 
 export type Phase = "idle" | "connecting" | "listening" | "hearing" | "thinking" | "speaking" | "paused";
 
@@ -157,6 +158,14 @@ export class JarvisStore {
     const previous = this.voice;
     this.voice = null;
     previous?.stop();
+    this.releaseSession?.();
+    // One voice session for all the app's windows.
+    const release = await takeSession();
+    if (!release) {
+      this.set({ error: "Une session vocale est déjà ouverte dans une autre fenêtre de Precursor.", phase: "idle" });
+      return;
+    }
+    this.releaseSession = release;
     const resuming = publicId ?? null;
     if (resuming && kind === "chat" && this.state.viewing !== resuming) await this.view(resuming);
     this.liveEarlier = resuming && kind === "chat" ? this.state.earlier : [];
@@ -183,6 +192,8 @@ export class JarvisStore {
         onClosed: () => {
           if (this.voice !== voice) return;
           this.voice = null;
+          this.releaseSession?.();
+          this.releaseSession = null;
           this.unbindKeys();
           this.set({
             phase: "idle",
@@ -206,6 +217,9 @@ export class JarvisStore {
       voice.stop();
     }
   }
+
+  /** Gives this window's voice session back to the others. */
+  private releaseSession: (() => void) | null = null;
 
   get isLive(): boolean {
     return this.voice !== null;
@@ -377,7 +391,10 @@ export class JarvisStore {
     if (ev.type === "jarvis.command") this.onCommand(voice, String(ev.name));
     // A few turns in, the session got a name from what was said.
     if (ev.type === "jarvis.named") void this.reloadSessions();
-    this.set({ phase: nextPhase(this.state.phase, ev) });
+    const phase = nextPhase(this.state.phase, ev);
+    // Heard, not seen: a tone says it listens now (opened, or out of a pause).
+    if (phase === "listening" && (this.state.phase === "connecting" || this.state.phase === "paused")) voice.chime("ready");
+    this.set({ phase });
     this.dispatch(ev);
   }
 
