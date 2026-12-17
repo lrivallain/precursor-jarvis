@@ -7,7 +7,7 @@ describe("earcon", () => {
       const s = earconSamples(kind, 16000);
       expect(Math.abs(s.length - (earconMs(kind) / 1000) * 16000)).toBeLessThanOrEqual(1);
       expect(earconMs(kind)).toBeLessThan(400);
-      expect(Math.max(...s.map(Math.abs))).toBeLessThanOrEqual(0.2);
+      expect(Math.max(...s.map(Math.abs))).toBeLessThanOrEqual(0.35);
       expect(s[0]).toBe(0);
       expect(Math.abs(s[s.length - 1])).toBeLessThan(0.01);
     }

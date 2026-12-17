@@ -15,7 +15,7 @@ const NOTES: Record<Earcon, [number, number][]> = {
 };
 
 const GAP = 0.03;
-const VOLUME = 0.18;
+const VOLUME = 0.3;
 
 /** The tone as samples (pure, tested): soft attack and release, no click. */
 export function earconSamples(kind: Earcon, sampleRate: number): Float32Array<ArrayBuffer> {

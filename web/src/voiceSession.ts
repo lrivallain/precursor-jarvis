@@ -196,7 +196,10 @@ export class VoiceSession {
   /** A short tone in the session's output: it listens now (opened, or resumed). */
   chime(kind: Earcon): void {
     if (!this.ctx) return;
-    playEarcon(this.ctx, this.outBus ?? this.ctx.destination, kind);
+    // Straight to the speakers, not through the echo-cancelled loopback: that
+    // one drops its first moments right after it connects, which is when a
+    // session's tone plays. The microphone sends silence meanwhile instead.
+    playEarcon(this.ctx, this.ctx.destination, kind);
     this.quietUntil = performance.now() + earconMs(kind) + 200;
   }
 
