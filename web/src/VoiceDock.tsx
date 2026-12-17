@@ -1,5 +1,5 @@
 import { useContext, type ReactNode } from "react";
-import { AudioLines, Bot, Check, Hash, Hand, MessageSquare, MessageSquareShare, Mic, Pause, PhoneOff, Play, Plus, RotateCcw, ShieldQuestion, Sparkles, X, type LucideIcon } from "lucide-react";
+import { AudioLines, Bot, Check, Ear, EarOff, Hash, Hand, MessageSquare, MessageSquareShare, Mic, Pause, PhoneOff, Play, Plus, RotateCcw, ShieldQuestion, Sparkles, X, type LucideIcon } from "lucide-react";
 import { dockStatus } from "./dock";
 import { EntryView } from "./Entries";
 import { JarvisOrb } from "./JarvisOrb";
@@ -11,7 +11,7 @@ import { stripEntries } from "./strip";
 import { TOOL_LABEL } from "./toolLabels";
 import type { ApprovalRequest } from "./transcript";
 import { useJarvis } from "./useJarvis";
-import { useWakeState } from "./useWakeWord";
+import { setWakePaused, useWakePaused, useWakeState } from "./useWakeWord";
 
 const KIND_ICON = { topic: Hash, chat: MessageSquare, agent: Bot } as const;
 
@@ -134,6 +134,9 @@ export function VoiceDock({ past }: { past: boolean }) {
   const holding = mode === "push_to_talk" && phase !== "idle" && phase !== "connecting" && phase !== "paused";
   const resume = phase === "idle" && past ? viewing : null;
   const wake = useWakeState();
+  const wakePaused = useWakePaused();
+  const wakePhrase = status?.wake_phrase ?? "";
+  const watching = wake.state === "listening";
   const { title, hint } = dockStatus({
     phase,
     mode,
@@ -141,7 +144,7 @@ export function VoiceDock({ past }: { past: boolean }) {
     tool: tool?.running ?? null,
     name,
     past,
-    wake: { phrase: status?.wake_phrase ?? "", state: wake.state },
+    wake: { phrase: wakePhrase, state: wakePaused ? "paused" : wake.state },
   });
   const live = phase !== "idle";
   const now = live ? stripEntries(transcript.entries) : [];
@@ -161,6 +164,7 @@ export function VoiceDock({ past }: { past: boolean }) {
           onClick={() => orbClick(phase, resume)}
           onHold={holding ? (down) => jarvis.talk(down) : undefined}
           pinAction={live}
+          watching={watching}
         />
         <div className="min-w-0 flex-1">
           <div className={`flex items-center gap-1.5 text-sm font-medium ${tool ? "text-violet-600 dark:text-violet-300" : "text-text"}`}>
@@ -172,6 +176,14 @@ export function VoiceDock({ past }: { past: boolean }) {
         <div className="flex items-center gap-1">
           <Actions phase={phase} viewing={liveKind === "topic" ? null : viewing} past={past} orbActs={!holding} />
         </div>
+        {wakePhrase && (
+          <DockButton
+            icon={wakePaused ? EarOff : Ear}
+            label={wakePaused ? `Écouter « ${wakePhrase} »` : `Mettre en pause l'écoute de « ${wakePhrase} »`}
+            tone={wakePaused ? "quiet" : "primary"}
+            onClick={() => setWakePaused(!wakePaused)}
+          />
+        )}
         <div className="hidden h-6 w-px bg-border sm:block" />
         <ModeSwitch mode={mode} onChange={(m) => jarvis.setMode(m)} />
       </div>

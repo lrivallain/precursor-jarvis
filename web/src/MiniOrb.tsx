@@ -7,7 +7,7 @@ import { PLUGIN_ID } from "./ids";
 import { TOOL_LABEL } from "./toolLabels";
 import { assistantName } from "./names";
 import { useJarvis } from "./useJarvis";
-import { useWakeWord } from "./useWakeWord";
+import { useWakeState, useWakeWord } from "./useWakeWord";
 import { ToneTuner } from "./ToneTuner";
 
 const SIZE = 56;
@@ -41,6 +41,7 @@ function FloatingOrb({ host }: { host: OverlayHost }) {
     x: vp.width - SIZE - 96,
     y: vp.height - SIZE - 22,
   }));
+  const watching = useWakeState().state === "listening";
   if (!live || host.activeSection === PLUGIN_ID) return null;
   const tool = transcript.tool ? TOOL_LABEL[transcript.tool] : null;
   const status = tool ? tool.running : PHASE_LABEL[phase];
@@ -61,6 +62,7 @@ function FloatingOrb({ host }: { host: OverlayHost }) {
         hint={`${status}\nCliquer pour revenir à ${assistantName(jarvisStatus)}, glisser pour déplacer`}
         onClick={() => host.openSection(PLUGIN_ID)}
         ignoreClick={moved}
+        watching={watching}
       />
     </div>
   );

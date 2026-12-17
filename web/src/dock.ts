@@ -26,6 +26,7 @@ export interface DockState {
 function wakeHint(wake: DockState["wake"]): string | null {
   if (!wake?.phrase) return null;
   if (wake.state === "listening") return `Dites « ${wake.phrase} »`;
+  if (wake.state === "paused") return `« ${wake.phrase} » en pause (bouton oreille)`;
   if (wake.state === "blocked") return `Cliquez dans la page pour que « ${wake.phrase} » soit entendu`;
   if (wake.state === "error") return `« ${wake.phrase} » indisponible (voir la console)`;
   return null;

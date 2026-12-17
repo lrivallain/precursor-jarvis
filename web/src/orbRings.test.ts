@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MOTION, blend, fade, motionFor, workArc } from "./orbRings";
+import { MOTION, WATCHING, blend, fade, motionFor, workArc } from "./orbRings";
 
 describe("orb motion", () => {
   it("is calm when idle and reacts to the voice when engaged", () => {
@@ -37,5 +37,15 @@ describe("orb motion", () => {
     const half = workArc(blend(MOTION.listening, MOTION.thinking, 0.5));
     expect(half).toBeGreaterThan(0);
     expect(half).toBeLessThan(1);
+  });
+
+  it("keeps a calm, coloured wave while the wake word is listened for", () => {
+    expect(motionFor("idle", false, true)).toBe(WATCHING);
+    expect(motionFor("paused", false, true)).toBe(WATCHING);
+    expect(motionFor("listening", false, true)).toBe(MOTION.listening);
+    expect(WATCHING.wobble).toBeGreaterThan(MOTION.idle.wobble);
+    expect(WATCHING.alpha).toBeGreaterThan(MOTION.idle.alpha);
+    expect(WATCHING.spin).toBeGreaterThan(MOTION.idle.spin);
+    expect(fade(WATCHING)).toBe(0); // in colour, even out of a pause
   });
 });

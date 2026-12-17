@@ -50,13 +50,14 @@ export function orbLabel(phase: Phase, working: boolean): string {
 function useOrbCanvas(
   phase: Phase,
   working: boolean,
+  watching: boolean,
   levels: () => { mic: number; out: number },
   size: number,
   glass: boolean,
 ) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const state = useRef({ phase, working });
-  state.current = { phase, working };
+  const state = useRef({ phase, working, watching });
+  state.current = { phase, working, watching };
 
   useEffect(() => {
     const el = canvas.current;
@@ -65,7 +66,7 @@ function useOrbCanvas(
     const dpr = window.devicePixelRatio || 1;
     el.width = el.height = Math.round(size * dpr);
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let motion: Motion = motionFor(state.current.phase, state.current.working);
+    let motion: Motion = motionFor(state.current.phase, state.current.working, state.current.watching);
     let level = 0;
     let t = 0;
     let last = performance.now();
@@ -76,8 +77,8 @@ function useOrbCanvas(
       last = now;
       if (el.offsetParent === null) return; // a hidden tab: nothing to draw
       t += calm ? dt * 0.25 : dt;
-      const { phase, working } = state.current;
-      motion = blend(motion, motionFor(phase, working), Math.min(1, dt * 3));
+      const { phase, working, watching } = state.current;
+      motion = blend(motion, motionFor(phase, working, watching), Math.min(1, dt * 3));
       level += (levelFor(phase, levels()) - level) * Math.min(1, dt * 12);
       drawOrb(g, el.width, t, motion, calm ? 0 : level, document.documentElement.classList.contains("dark"), glass);
     };
@@ -106,6 +107,7 @@ export function JarvisOrb({
   onHold,
   caption,
   pinAction = false,
+  watching = false,
 }: {
   phase: Phase;
   /** A tool is running for Jarvis (Precursor at work), whatever the phase. */
@@ -130,8 +132,10 @@ export function JarvisOrb({
    * there is no hover and the dock leaves its own button out to save width.
    */
   pinAction?: boolean;
+  /** The wake word is listened for: idle or paused, the orb keeps a calm wave. */
+  watching?: boolean;
 }) {
-  const canvas = useOrbCanvas(phase, working, levels, size, glass);
+  const canvas = useOrbCanvas(phase, working, watching, levels, size, glass);
   // Push to talk: the whole orb is pressed to talk; pause and stop stay below it.
   const action = onHold ? null : centerAction(phase);
   const button = Math.round(Math.min(size * 0.5, 60));

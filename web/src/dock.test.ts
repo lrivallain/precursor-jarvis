@@ -29,6 +29,7 @@ describe("dockStatus", () => {
     expect(dockStatus({ ...base, phase: "paused", wake: wake("listening") }).hint).toContain("pour reprendre");
     expect(dockStatus({ ...base, phase: "idle", wake: wake("blocked") }).hint).toContain("Cliquez dans la page");
     expect(dockStatus({ ...base, phase: "idle", wake: wake("loading") }).hint).toContain("Touchez l'orbe");
+    expect(dockStatus({ ...base, phase: "idle", wake: wake("paused") }).hint).toContain("« Hey Jarvis » en pause");
     expect(dockStatus({ ...base, phase: "paused", wake: { phrase: "", state: "off" } }).hint).toContain("micro est coupé");
   });
 });

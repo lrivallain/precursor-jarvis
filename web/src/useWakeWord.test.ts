@@ -22,4 +22,9 @@ describe("wakeWanted", () => {
     // Its own paused session: the open session is this window's.
     expect(wakeWanted("hey_jarvis", "paused", true, true)).toBe(true);
   });
+
+  it("doesn't listen while the user paused it", () => {
+    expect(wakeWanted("hey_jarvis", "idle", true, false, true)).toBe(false);
+    expect(wakeWanted("hey_jarvis", "paused", true, false, true)).toBe(false);
+  });
 });

@@ -10,8 +10,14 @@ import { sessionOpen, withEar } from "./windowLocks";
  * view, and either its own session is paused or no window has a session open
  * (the paused one is then the only one listening, to resume it).
  */
-export function wakeWanted(key: string, phase: Phase, visible: boolean, openElsewhere: boolean): boolean {
-  if (!key || !visible) return false;
+export function wakeWanted(
+  key: string,
+  phase: Phase,
+  visible: boolean,
+  openElsewhere: boolean,
+  paused = false,
+): boolean {
+  if (!key || !visible || paused) return false;
   return phase === "paused" || (phase === "idle" && !openElsewhere);
 }
 
@@ -39,6 +45,27 @@ function useOpenElsewhere(watch: boolean): boolean {
     };
   }, [watch]);
   return open;
+}
+
+// The user's pause of the wake word, kept in this browser (the microphone is this device's).
+const PAUSED_KEY = "precursor.jarvis.wakePaused";
+const pauseListeners = new Set<() => void>();
+
+export function setWakePaused(paused: boolean): void {
+  if (paused) localStorage.setItem(PAUSED_KEY, "1");
+  else localStorage.removeItem(PAUSED_KEY);
+  pauseListeners.forEach((l) => l());
+}
+
+/** Whether the user paused listening for the wake word. */
+export function useWakePaused(): boolean {
+  return useSyncExternalStore(
+    (l) => {
+      pauseListeners.add(l);
+      return () => pauseListeners.delete(l);
+    },
+    () => localStorage.getItem(PAUSED_KEY) === "1",
+  );
 }
 
 // What the listener is doing, for the dock to say (one per window).
@@ -77,7 +104,7 @@ export function useWakeWord(): void {
   const { status, phase } = useJarvis();
   const key = status?.wake_word ?? "";
   const elsewhere = useOpenElsewhere(Boolean(key) && phase === "idle");
-  const want = wakeWanted(key, phase, usePageVisible(), elsewhere);
+  const want = wakeWanted(key, phase, usePageVisible(), elsewhere, useWakePaused());
   useEffect(() => {
     if (!want) return;
     const giveUp = withEar(() => {

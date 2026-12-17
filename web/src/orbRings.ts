@@ -34,11 +34,18 @@ export const MOTION: Record<Phase, Motion> = {
 };
 
 /**
+ * Nothing live (or paused) but the wake word is listened for: a calm, slow
+ * wave that keeps its colours, unlike the grey stillness of idle and paused.
+ */
+export const WATCHING: Motion = { wobble: 1.6, spin: 0.12, alpha: 0.75, react: 0, glow: 0.42 };
+
+/**
  * The motion to aim for. While a tool runs Jarvis is back to listening (or
  * even talking) but Precursor is still at work: the wave keeps reacting to the
  * voice, and turns and glows like thinking, so the work arc shows.
  */
-export function motionFor(phase: Phase, working: boolean): Motion {
+export function motionFor(phase: Phase, working: boolean, watching = false): Motion {
+  if (watching && (phase === "idle" || phase === "paused")) return WATCHING;
   const base = MOTION[phase];
   if (!working || phase === "paused" || phase === "idle") return base;
   return { ...base, spin: Math.max(base.spin, MOTION.thinking.spin), glow: Math.max(base.glow, MOTION.thinking.glow) };
