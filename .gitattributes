@@ -1,0 +1,6 @@
+# LF everywhere, as .editorconfig says: the repository is shared by Linux CI
+# and Windows checkouts.
+* text=auto eol=lf
+*.png binary
+*.wasm binary
+*.onnx binary
