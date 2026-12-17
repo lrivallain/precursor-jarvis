@@ -92,6 +92,7 @@ jobs:
           required = [
               "precursor_jarvis/web/index.js",
               "precursor_jarvis/plugin.py",
+              "precursor_jarvis/wakeword.py",
           ]
           missing = [n for n in required if n not in names]
           entry = next((n for n in names if n.endswith("entry_points.txt")), None)

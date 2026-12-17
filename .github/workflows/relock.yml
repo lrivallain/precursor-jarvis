@@ -11,6 +11,7 @@ name: Relock
 # from and the backend/frontend jobs fail — expected, and fixed by the first
 # successful run of this workflow.
 
+# Run it from Actions -> Relock -> Run workflow (or `gh workflow run relock.yml`).
 on:
   workflow_dispatch:
     inputs:
