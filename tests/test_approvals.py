@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from precursor import plugin_api
 from precursor_jarvis import approvals
 from precursor_jarvis import relay as relay_module
 
@@ -78,7 +79,7 @@ async def test_a_yes_is_recorded_then_the_turn_resumes(monkeypatch: pytest.Monke
 
     monkeypatch.setattr(approvals, "supported", lambda: True)
     monkeypatch.setattr(approvals, "decide_all", decide_all)
-    monkeypatch.setattr(relay_module.plugin_api, "resume_assistant", resume, raising=False)
+    monkeypatch.setattr(plugin_api, "resume_assistant", resume, raising=False)
     relay, told, _up = _relay()
     assert await relay.approve(True, "vas-y") == ("Label ajouté.", False)
     assert decided == [(5, True, "vas-y")]

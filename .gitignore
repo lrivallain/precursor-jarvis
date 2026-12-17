@@ -48,3 +48,6 @@ Thumbs.db
 
 # Synthesised test questions (bench/make_question.py)
 bench/*.pcm
+
+# Working notes and the latency spike, kept out of the published repository.
+.local/

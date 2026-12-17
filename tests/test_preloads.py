@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from precursor import plugin_api
 from precursor_jarvis import prefetch, preload_drafts, tools
 from precursor_jarvis.config import Preload, default_preloads, valid_preloads
 from precursor_jarvis.prefetch import ReadStat, clip, compose, due
@@ -233,10 +234,10 @@ async def test_one_setting_is_saved_without_touching_the_others(
         return values
 
     monkeypatch.setattr(config, "read_plugin_settings", read)
-    monkeypatch.setattr(config.plugin_api, "write_plugin_settings", write, raising=False)
+    monkeypatch.setattr(plugin_api, "write_plugin_settings", write, raising=False)
     await config.save_setting(None, "listen_mode", "headset")  # type: ignore[arg-type]
     assert stored == {"voice": "fr-FR-X", "listen_mode": "headset"}
-    monkeypatch.delattr(config.plugin_api, "write_plugin_settings")
+    monkeypatch.delattr(plugin_api, "write_plugin_settings")
     with pytest.raises(config.SettingsReadOnly):
         await config.save_setting(None, "listen_mode", "speakers")  # type: ignore[arg-type]
 
@@ -290,6 +291,6 @@ def test_reads_follow_the_sessions_conversation_when_precursor_can(
     topic = SimpleNamespace(kind="topic", id=9, public_id="t")
     chat = SimpleNamespace(kind="chat", id=4, public_id="c")
     monkeypatch.setattr(compat, "READS_IN_CONVERSATION", True)
-    assert compat.reads_in(topic) is topic
+    assert compat.reads_in(topic) is topic  # type: ignore[arg-type]
     monkeypatch.setattr(compat, "READS_IN_CONVERSATION", False)
-    assert compat.reads_in(topic) is None and compat.reads_in(chat) == 4
+    assert compat.reads_in(topic) is None and compat.reads_in(chat) == 4  # type: ignore[arg-type]

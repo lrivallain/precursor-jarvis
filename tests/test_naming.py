@@ -6,8 +6,9 @@ from typing import Any
 
 import pytest
 
+from precursor import plugin_api
+from precursor_jarvis import compat, sessions
 from precursor_jarvis import relay as relay_module
-from precursor_jarvis import sessions
 
 
 async def test_the_session_is_named_after_a_few_turns(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -24,7 +25,7 @@ async def test_the_session_is_named_after_a_few_turns(monkeypatch: pytest.Monkey
     async def tell(event: dict[str, Any]) -> None:
         told.append(event)
 
-    monkeypatch.setattr(relay_module.compat, "store_line", append)
+    monkeypatch.setattr(compat, "store_line", append)
     monkeypatch.setattr(sessions, "name_session", name)
     relay = relay_module.Relay(NS(), NS(), NS(id=1, public_id="p1", kind="chat"))  # type: ignore[arg-type]
     relay._tell = tell  # type: ignore[method-assign]
@@ -65,7 +66,7 @@ async def test_the_list_mixes_jarvis_chats_and_the_users_conversations(
 
     monkeypatch.setattr(compat, "ANY_CONVERSATION", True)
     monkeypatch.setattr(sessions, "owned_chats", owned)
-    monkeypatch.setattr(sessions.plugin_api, "plugin_conversations", spoke, raising=False)
+    monkeypatch.setattr(plugin_api, "plugin_conversations", spoke, raising=False)
     found = await sessions.listed(None, 10)  # type: ignore[arg-type]
     assert [(i.conversation.public_id, i.owned) for i in found] == [
         ("topic", False),

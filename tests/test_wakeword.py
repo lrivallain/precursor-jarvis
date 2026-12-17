@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import httpx
 import pytest
 
 from precursor_jarvis import wakeword
@@ -38,7 +39,7 @@ async def test_a_cached_file_is_not_downloaded_again(
     def no_network(*args: object, **kwargs: object) -> None:
         raise AssertionError("downloaded again")
 
-    monkeypatch.setattr(wakeword.httpx, "AsyncClient", no_network)
+    monkeypatch.setattr(httpx, "AsyncClient", no_network)
     assert (await wakeword.fetch("melspectrogram.onnx")).read_bytes() == b"model"
 
 
