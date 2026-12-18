@@ -5,6 +5,7 @@
 
 import * as host from "@precursor/host";
 import { registerSection, registerSettingsPage } from "@precursor/host";
+import { Volume2 } from "lucide-react";
 import { JarvisIcon, JarvisMark } from "./JarvisIcon";
 import { JARVIS_TONE, JarvisAvatar, MicBadge, PrecursorBadge } from "./kindIcons";
 import { JarvisMain } from "./JarvisMain";
@@ -16,6 +17,8 @@ import { DEFAULT_NAME, assistantName, sectionLabels } from "./names";
 import { JarvisSettingsPage } from "./SettingsPage";
 import { MiniOrb } from "./MiniOrb";
 import { PLUGIN_ID } from "./ids";
+import { ReadAloud, hasWords } from "./readAloud";
+import { readingsApi } from "./api";
 import { installStyles } from "./styles";
 
 installStyles();
@@ -130,3 +133,34 @@ const refreshTalk = () => {
 };
 refreshTalk();
 jarvis.subscribe(refreshTalk);
+// "Lire avec Jarvis" on every reply (#682): read aloud in the assistant's
+// voice, no session needed. Hidden while a voice session is on, so the two
+// never talk over each other; a session that starts stops the reading.
+// Registered again when the name, the session or the reading changes, so the
+// label, visibility and pressed button follow.
+const reader = new ReadAloud(readingsApi.create);
+const readHere = () => {
+  const name = assistantName(jarvis.getSnapshot().status);
+  host.registerMessageAction?.({
+    id: `${PLUGIN_ID}.read-aloud`,
+    label: `Lire avec ${name}`,
+    icon: Volume2,
+    visible: (message) => !voiceOn() && message.role === "assistant" && hasWords(message.content),
+    active: (message) => reader.playing === message.publicId,
+    // Not awaited: a second click must reach it to stop the reading.
+    run: (message) => void reader.toggle(message),
+  });
+};
+const voiceOn = () => jarvis.getSnapshot().phase !== "idle";
+let readKey = "";
+const refreshRead = () => {
+  if (voiceOn() && reader.playing) reader.stop();
+  const key = `${voiceOn()}|${assistantName(jarvis.getSnapshot().status)}|${reader.playing}`;
+  if (key !== readKey) {
+    readKey = key;
+    readHere();
+  }
+};
+refreshRead();
+jarvis.subscribe(refreshRead);
+reader.subscribe(refreshRead);

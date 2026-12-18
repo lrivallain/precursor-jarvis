@@ -206,6 +206,33 @@ declare module "@precursor/host" {
   /** Newer than HOST_API_VERSION 2: may be missing. Returns an unregister function. */
   export const registerComposerPlugin: ((plugin: ComposerPlugin) => () => void) | undefined;
 
+  /** #682: the message a message action is offered on. */
+  export interface ActionMessage {
+    id: number;
+    publicId: string;
+    role: "user" | "assistant" | "system" | "tool";
+    /** A plugin's message kind, or null for a plain turn. */
+    kind: string | null;
+    /** The raw markdown, as stored. */
+    content: string;
+    conversation: ComposerConversation;
+  }
+  /** #682: a button on a message's action bar, after the copy buttons. */
+  export interface MessageAction {
+    /** Unique across plugins; registering it again replaces the entry. */
+    id: string;
+    label: string;
+    icon: ComponentType<{ size?: number; className?: string }>;
+    /** The button ignores clicks until it settles: start long work and return. */
+    run: (message: ActionMessage, host: OverlayHost) => void | Promise<void>;
+    /** Assistant replies only when omitted. */
+    visible?: (message: ActionMessage) => boolean;
+    /** Drawn pressed while true. */
+    active?: (message: ActionMessage) => boolean;
+  }
+  /** Newer than HOST_API_VERSION 2: may be missing. Returns an unregister function. */
+  export const registerMessageAction: ((action: MessageAction) => () => void) | undefined;
+
   export interface ConfirmOptions {
     title?: string;
     message: string;

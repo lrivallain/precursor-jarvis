@@ -87,13 +87,18 @@ def ssml(text: str, voice: str, language: str) -> str:
 
 
 async def synthesize(
-    client: httpx.AsyncClient, auth: SpeechServiceAuth, text: str, voice: str, language: str
+    client: httpx.AsyncClient,
+    auth: SpeechServiceAuth,
+    text: str,
+    voice: str,
+    language: str,
+    output_format: str = OUTPUT_FORMAT,
 ) -> AsyncIterator[bytes]:
-    """The audio of ``text`` as it arrives (PCM16, 24 kHz)."""
+    """The audio of ``text`` as it arrives (PCM16, 24 kHz, unless ``output_format`` says otherwise)."""
     headers = {
         **auth.headers,
         "Content-Type": "application/ssml+xml",
-        "X-Microsoft-OutputFormat": OUTPUT_FORMAT,
+        "X-Microsoft-OutputFormat": output_format,
         "User-Agent": "precursor-jarvis",
     }
     url = f"https://{auth.host}/tts/cognitiveservices/v1"

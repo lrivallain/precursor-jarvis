@@ -99,6 +99,11 @@ const json = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
+/** A reply to read aloud: where an <audio> element fetches its MP3. */
+export const readingsApi = {
+  create: (text: string) => request<{ id: string; url: string }>("/api/jarvis/readings", json({ text })),
+};
+
 export const preloadsApi = {
   catalogue: () => request<Catalogue>("/api/jarvis/preloads/catalogue"),
   measure: (preloads: Preload[]) => request<Measure>("/api/jarvis/preloads/measure", json({ preloads })),
