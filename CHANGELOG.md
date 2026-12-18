@@ -7,13 +7,15 @@ the project uses CalVer (`YYYY.M.MICRO`; see [Development](docs/development.md#r
 
 ## [Unreleased]
 
+## [2026.12.2] - 2026-12-18
+
 ### Added
 
 - *Lire avec Jarvis* on every model reply, in any topic or chat: reads it aloud
   in Jarvis's voice and language without a voice session, first sentence first,
   code and canvases left out. A second click stops it; it is hidden while a
-  voice session is on. Needs a Precursor with message actions
-  (lrivallain/precursor#682).
+  voice session is on. Needs Precursor 2026.12.12 or later (message actions,
+  lrivallain/precursor#682).
 
 ## [2026.12.1] - 2026-12-17
 
@@ -41,6 +43,7 @@ First public release.
 - Wake word in the browser (openWakeWord), greeting, tones with a volume tuner.
 - Floating orb, quick action, composer button, one session across windows.
 
-[Unreleased]: https://github.com/lrivallain/precursor-jarvis/compare/v2026.12.1...HEAD
+[Unreleased]: https://github.com/lrivallain/precursor-jarvis/compare/v2026.12.2...HEAD
+[2026.12.2]: https://github.com/lrivallain/precursor-jarvis/compare/v2026.12.1...v2026.12.2
 [2026.12.1]: https://github.com/lrivallain/precursor-jarvis/compare/v2026.12.0...v2026.12.1
 [2026.12.0]: https://github.com/lrivallain/precursor-jarvis/releases/tag/v2026.12.0
