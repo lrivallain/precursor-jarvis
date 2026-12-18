@@ -50,6 +50,23 @@ at once without waiting for the model:
 | New session | *nouvelle discussion, nouvelle session, on change de sujet* |
 | End the session | *fin de session, fin de la session, arrête la session, au revoir, c'est tout pour aujourd'hui* |
 
+## Read a reply aloud
+
+Any model reply, in any topic or chat, has a *Lire avec Jarvis* button (a
+speaker, under the name you gave the assistant) in its action bar, next to the
+copy buttons. It reads that reply in Jarvis's voice and language, without
+opening a voice session: code blocks, tables and canvases are left out, and
+the first sentence plays while the rest is still being synthesised.
+
+- Click it again to stop; starting another reply stops the first.
+- While a voice session is on, the button is hidden, and starting a session
+  stops a reading, so the two never talk over each other.
+- It needs Azure Speech set up, like a session. A native voice of the realtime
+  models (a bare name such as `alloy`) can't be used outside Voice Live: the
+  reading then uses the default HD voice.
+- It needs a Precursor with message actions (lrivallain/precursor#682); on an
+  older one the button doesn't appear.
+
 ## What it can do
 
 Jarvis answers what it knows directly and uses tools for the rest:

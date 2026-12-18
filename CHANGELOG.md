@@ -7,6 +7,14 @@ the project uses CalVer (`YYYY.M.MICRO`; see [Development](docs/development.md#r
 
 ## [Unreleased]
 
+### Added
+
+- *Lire avec Jarvis* on every model reply, in any topic or chat: reads it aloud
+  in Jarvis's voice and language without a voice session, first sentence first,
+  code and canvases left out. A second click stops it; it is hidden while a
+  voice session is on. Needs a Precursor with message actions
+  (lrivallain/precursor#682).
+
 ## [2026.12.1] - 2026-12-17
 
 ### Fixed
