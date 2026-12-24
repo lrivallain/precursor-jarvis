@@ -7,6 +7,8 @@ the project uses CalVer (`YYYY.M.MICRO`; see [Development](docs/development.md#r
 
 ## [Unreleased]
 
+## [2026.12.3] - 2026-12-24
+
 ### Changed
 
 - The realtime model is now `gpt-realtime-1.5`. Azure Voice Live retires
@@ -50,7 +52,8 @@ First public release.
 - Wake word in the browser (openWakeWord), greeting, tones with a volume tuner.
 - Floating orb, quick action, composer button, one session across windows.
 
-[Unreleased]: https://github.com/lrivallain/precursor-jarvis/compare/v2026.12.2...HEAD
+[Unreleased]: https://github.com/lrivallain/precursor-jarvis/compare/v2026.12.3...HEAD
+[2026.12.3]: https://github.com/lrivallain/precursor-jarvis/compare/v2026.12.2...v2026.12.3
 [2026.12.2]: https://github.com/lrivallain/precursor-jarvis/compare/v2026.12.1...v2026.12.2
 [2026.12.1]: https://github.com/lrivallain/precursor-jarvis/compare/v2026.12.0...v2026.12.1
 [2026.12.0]: https://github.com/lrivallain/precursor-jarvis/releases/tag/v2026.12.0
