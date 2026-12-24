@@ -68,9 +68,9 @@ def _call(name: str, call_id: str = "c9") -> dict[str, Any]:
 
 
 def test_url_carries_the_api_version_and_model() -> None:
-    url = voice_live_url("res.cognitiveservices.azure.com", "gpt-realtime")
+    url = voice_live_url("res.cognitiveservices.azure.com", "gpt-realtime-1.5")
     assert url.startswith("wss://res.cognitiveservices.azure.com/voice-live/realtime?")
-    assert "model=gpt-realtime" in url and "api-version=" in url
+    assert "model=gpt-realtime-1.5" in url and "api-version=" in url
 
 
 async def test_only_audio_events_go_upstream(chat: ConversationRef) -> None:
