@@ -7,6 +7,13 @@ the project uses CalVer (`YYYY.M.MICRO`; see [Development](docs/development.md#r
 
 ## [Unreleased]
 
+### Changed
+
+- The realtime model is now `gpt-realtime-1.5`. Azure Voice Live retires
+  `gpt-realtime` (2025-08-28) on 2 March 2027; a setting still on it, or on one
+  of its global and data zone names, uses its replacement from this version on,
+  rather than when Azure switches it.
+
 ## [2026.12.2] - 2026-12-18
 
 ### Added

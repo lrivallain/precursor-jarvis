@@ -32,7 +32,7 @@ interface JarvisSettings extends Record<string, unknown> {
 }
 
 const DEFAULTS: JarvisSettings = {
-  model: "gpt-realtime",
+  model: "gpt-realtime-1.5",
   voice: "fr-FR-Vivienne:DragonHDLatestNeural",
   language: "",
   silence_ms: 500,

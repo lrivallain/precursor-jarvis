@@ -18,15 +18,26 @@ PLUGIN_ID = "jarvis"
 #: Voice Live API version the session config is written against.
 API_VERSION = "2026-04-10"
 
-DEFAULT_MODEL = "gpt-realtime"
+DEFAULT_MODEL = "gpt-realtime-1.5"
 #: Voice Live's realtime models the settings offer, with their names.
 REALTIME_MODELS = (
-    ("gpt-realtime", "GPT Realtime"),
+    ("gpt-realtime-1.5", "GPT Realtime 1.5"),
     ("gpt-realtime-mini", "GPT Realtime mini"),
     ("microsoft-realtime-flash-1", "Microsoft Realtime Flash 1"),
     ("azure-realtime", "Azure Realtime"),
 )
 DEFAULT_VOICE = "fr-FR-Vivienne:DragonHDLatestNeural"
+#: Models Voice Live retires, and what replaces them. gpt-realtime (2025-08-28)
+#: goes on 2 March 2027 (Azure advisory JR0_-SG0): Voice Live would then switch
+#: these sessions to gpt-realtime-1.5 by itself; asking for it now moves them
+#: when the plugin is updated instead.
+RETIRED_MODELS = {
+    "gpt-realtime": "gpt-realtime-1.5",
+    "gpt-realtime-2025-08-28": "gpt-realtime-1.5",
+    "gpt-realtime-global": "gpt-realtime-1.5",
+    "gpt-realtime-2025-08-28-global": "gpt-realtime-1.5",
+    "gpt-realtime-datazone": "gpt-realtime-1.5-datazone",
+}
 
 
 ListenMode = Literal["headset", "speakers", "push_to_talk"]
@@ -137,6 +148,8 @@ async def load_settings(session: AsyncSession) -> JarvisSettings:
     }
     if "listen_mode" not in clean and raw.get("barge_in") is True:
         clean["listen_mode"] = "headset"  # the setting it replaced
+    if "model" in clean:
+        clean["model"] = RETIRED_MODELS.get(str(clean["model"]), clean["model"])
     preloads = valid_preloads(clean.pop("preloads", None))
     try:
         settings = JarvisSettings.model_validate(clean)

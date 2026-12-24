@@ -12,7 +12,7 @@ assistant's name), saved with the panel's *Save* button.
 | Message d'accueil | empty | What it says when the wake word wakes it; empty, a word or two of its own. |
 | Sons | on, volume 0.3 | Tones for wake, listen, pause and end. The volume is kept per browser. |
 | Stratégie de réponse | Realtime | Who answers; see below. |
-| Modèle Realtime | GPT Realtime | Voice Live's realtime model: GPT Realtime, GPT Realtime mini, Microsoft Realtime Flash 1… |
+| Modèle Realtime | GPT Realtime 1.5 | Voice Live's realtime model: GPT Realtime 1.5, GPT Realtime mini, Microsoft Realtime Flash 1… A setting still on `gpt-realtime`, which Azure retires on 2 March 2027, uses `gpt-realtime-1.5`. |
 | Modèle du chat | the app's default | The model of the turns handed to Precursor (provider, model, reasoning effort). A fast one keeps spoken answers quick. |
 | Langue | the Speech language | The language you speak, among those the resource's voices speak. |
 | Voix | `fr-FR-Vivienne:DragonHDLatestNeural` | An Azure voice of that language (HD voices included), or the realtime model's own voices with the Realtime strategy. |

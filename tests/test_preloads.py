@@ -294,3 +294,25 @@ def test_reads_follow_the_sessions_conversation_when_precursor_can(
     assert compat.reads_in(topic) is topic  # type: ignore[arg-type]
     monkeypatch.setattr(compat, "READS_IN_CONVERSATION", False)
     assert compat.reads_in(topic) is None and compat.reads_in(chat) == 4  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("stored", "used"),
+    [
+        ("gpt-realtime", "gpt-realtime-1.5"),
+        ("gpt-realtime-2025-08-28-global", "gpt-realtime-1.5"),
+        ("gpt-realtime-datazone", "gpt-realtime-1.5-datazone"),
+        ("gpt-realtime-mini", "gpt-realtime-mini"),
+        ("", "gpt-realtime-1.5"),
+    ],
+)
+async def test_a_retired_realtime_model_moves_to_its_replacement(
+    monkeypatch: pytest.MonkeyPatch, stored: str, used: str
+) -> None:
+    from precursor_jarvis import config
+
+    async def read(_s: Any, _id: str) -> dict[str, Any]:
+        return {"model": stored}
+
+    monkeypatch.setattr(config, "read_plugin_settings", read)
+    assert (await config.load_settings(None)).model == used  # type: ignore[arg-type]
