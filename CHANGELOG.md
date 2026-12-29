@@ -7,6 +7,12 @@ the project uses CalVer (`YYYY.M.MICRO`; see [Development](docs/development.md#r
 
 ## [Unreleased]
 
+### Changed
+
+- The wake word no longer listens as soon as a page loads: every page opens
+  with it paused, and the ear button (or the floating orb) starts it on demand.
+  The pause is no longer remembered in the browser.
+
 ## [2026.12.3] - 2026-12-24
 
 ### Changed
