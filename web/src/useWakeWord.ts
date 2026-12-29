@@ -47,13 +47,14 @@ function useOpenElsewhere(watch: boolean): boolean {
   return open;
 }
 
-// The user's pause of the wake word, kept in this browser (the microphone is this device's).
-const PAUSED_KEY = "precursor.jarvis.wakePaused";
+// The pause of the wake word, per page: every page opens paused, and the ear
+// button starts listening on demand (no microphone until the user asks).
+let wakePaused = true;
 const pauseListeners = new Set<() => void>();
 
 export function setWakePaused(paused: boolean): void {
-  if (paused) localStorage.setItem(PAUSED_KEY, "1");
-  else localStorage.removeItem(PAUSED_KEY);
+  if (paused === wakePaused) return;
+  wakePaused = paused;
   pauseListeners.forEach((l) => l());
 }
 
@@ -64,7 +65,7 @@ export function useWakePaused(): boolean {
       pauseListeners.add(l);
       return () => pauseListeners.delete(l);
     },
-    () => localStorage.getItem(PAUSED_KEY) === "1",
+    () => wakePaused,
   );
 }
 

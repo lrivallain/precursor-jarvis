@@ -93,9 +93,10 @@ word also becomes the assistant's name).
 - It is heard in the page only, by one window at a time, and only while the
   window is visible. Until you click somewhere in a freshly opened page, the
   browser keeps audio off; the dock says so.
-- Pause or resume it with the ear button in the dock, or by clicking the
-  floating orb when no session is open. While it listens, the orb keeps a calm,
-  coloured wave; paused, it turns grey.
+- Every page opens with it paused: start it with the ear button in the dock, or
+  by clicking the floating orb when no session is open, and pause it the same
+  way. While it listens, the orb keeps a calm, coloured wave; paused, it turns
+  grey.
 - Similar-sounding words can trigger it ("Hey Travis"); ordinary speech does
   not.
 
