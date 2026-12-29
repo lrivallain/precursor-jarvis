@@ -7,6 +7,8 @@ the project uses CalVer (`YYYY.M.MICRO`; see [Development](docs/development.md#r
 
 ## [Unreleased]
 
+## [2026.12.4] - 2026-12-29
+
 ### Changed
 
 - The wake word no longer listens as soon as a page loads: every page opens
@@ -58,7 +60,8 @@ First public release.
 - Wake word in the browser (openWakeWord), greeting, tones with a volume tuner.
 - Floating orb, quick action, composer button, one session across windows.
 
-[Unreleased]: https://github.com/lrivallain/precursor-jarvis/compare/v2026.12.3...HEAD
+[Unreleased]: https://github.com/lrivallain/precursor-jarvis/compare/v2026.12.4...HEAD
+[2026.12.4]: https://github.com/lrivallain/precursor-jarvis/compare/v2026.12.3...v2026.12.4
 [2026.12.3]: https://github.com/lrivallain/precursor-jarvis/compare/v2026.12.2...v2026.12.3
 [2026.12.2]: https://github.com/lrivallain/precursor-jarvis/compare/v2026.12.1...v2026.12.2
 [2026.12.1]: https://github.com/lrivallain/precursor-jarvis/compare/v2026.12.0...v2026.12.1
